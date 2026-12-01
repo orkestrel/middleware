@@ -75,30 +75,30 @@
 		"test:setup": "vitest run --config vite.config.ts --no-cache --reporter=dot --project setup"
 	},
 	"dependencies": {
-		"@orkestrel/budget": "^0.0.21",
-		"@orkestrel/contract": "^0.0.27",
-		"@orkestrel/timeout": "^0.0.20"
+		"@orkestrel/budget": "^0.0.22",
+		"@orkestrel/contract": "^0.0.28",
+		"@orkestrel/timeout": "^0.0.21"
 	},
 	"devDependencies": {
-		"@microsoft/api-extractor": "^7.60.1",
-		"@orkestrel/database": "^0.0.29",
-		"@orkestrel/guide": "^0.0.34",
+		"@microsoft/api-extractor": "^7.60.2",
+		"@orkestrel/database": "^0.0.30",
+		"@orkestrel/guide": "^0.0.35",
 		"@orkestrel/probe": "^0.0.33",
-		"@orkestrel/router": "^0.0.25",
-		"@orkestrel/scaffold": "^0.0.145",
-		"@orkestrel/server": "^0.0.31",
-		"@orkestrel/test": "^0.0.45",
-		"@types/node": "^24.19.2",
-		"oxfmt": "^0.79.0",
-		"oxlint": "^1.94.0",
+		"@orkestrel/router": "^0.0.26",
+		"@orkestrel/scaffold": "^0.0.149",
+		"@orkestrel/server": "^0.0.32",
+		"@orkestrel/test": "^0.0.47",
+		"@types/node": "^24.19.4",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
 		"typescript": "^7.0.2",
-		"vite": "^8.3.8",
-		"vitest": "^5.1.1"
+		"vite": "^8.4.0",
+		"vitest": "^5.1.2"
 	},
 	"peerDependencies": {
-		"@orkestrel/database": "^0.0.29",
-		"@orkestrel/router": "^0.0.25",
-		"@orkestrel/server": "^0.0.31"
+		"@orkestrel/database": "^0.0.30",
+		"@orkestrel/router": "^0.0.26",
+		"@orkestrel/server": "^0.0.32"
 	},
 	"peerDependenciesMeta": {
 		"@orkestrel/database": {
