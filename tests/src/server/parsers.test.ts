@@ -47,15 +47,15 @@ describe('parseMultipartRequest', () => {
 			])
 			const body = await parseMultipartRequest(request, { directory: directory.path })
 			expect(body).toBeDefined()
-			if (body === undefined) return
+			if (body === undefined) throw new Error('Expected parsed body')
 			expect(body.fields.title).toBe('hello')
 			const files = body.files.avatar
 			expect(files).toBeDefined()
-			if (files === undefined) return
+			if (files === undefined) throw new Error('Expected avatar files')
 			expect(files).toHaveLength(1)
 			const file = files[0]
 			expect(file).toBeDefined()
-			if (file === undefined) return
+			if (file === undefined) throw new Error('Expected staged avatar file')
 			expect(file.name).toBe('a.png')
 			expect(file.path).not.toContain('a.png')
 			const staged = await readFile(file.path)
@@ -152,7 +152,7 @@ describe('parseMultipartRequest', () => {
 		)
 	})
 
-	it('an empty allow-list rejects everything', async () => {
+	it('rejects everything when the allow-list is empty', async () => {
 		const request = buildMultipartRequest([
 			{
 				kind: 'file',
@@ -226,7 +226,7 @@ describe('parseMultipartRequest', () => {
 		}
 	})
 
-	it('a genuine sniff-matching, on-list file is ACCEPTED with validated:true', async () => {
+	it('accepts a genuine sniff-matching on-list file with validated true', async () => {
 		const request = buildMultipartRequest([
 			{
 				kind: 'file',
@@ -244,7 +244,7 @@ describe('parseMultipartRequest', () => {
 		expect(file?.mime).toBe('image/png')
 	})
 
-	it('sniff-authoritative: a declared/sniffed MISMATCH is accepted when the SNIFFED type is on the allow-list, with validated:false', async () => {
+	it('accepts a declared-vs-sniffed mismatch when sniffed type is allowed with validated false', async () => {
 		const request = buildMultipartRequest([
 			{
 				kind: 'file',
@@ -262,7 +262,7 @@ describe('parseMultipartRequest', () => {
 		expect(file?.validated).toBe(false)
 	})
 
-	it('empty-filename part (unselected optional file input) is a silent no-op — not staged, not keyed, not counted', async () => {
+	it('treats an empty-filename part as a silent no-op without staging, keying, or counting', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const request = buildMultipartRequest([
@@ -288,7 +288,7 @@ describe('parseMultipartRequest', () => {
 		}
 	})
 
-	it('empty-filename part does not count against the files limit', async () => {
+	it('excludes empty-filename parts from the files limit count', async () => {
 		const request = buildMultipartRequest([
 			{ kind: 'file', name: 'a', filename: '', bytes: new Uint8Array(0) },
 			{
@@ -303,7 +303,7 @@ describe('parseMultipartRequest', () => {
 		expect(body?.files.b?.[0]?.name).toBe('b.png')
 	})
 
-	it('multiple files under one field name append into an array', async () => {
+	it('appends multiple files under one field name into an array', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const request = buildMultipartRequest([
@@ -333,7 +333,7 @@ describe('parseMultipartRequest', () => {
 		}
 	})
 
-	it('preamble bound: a preamble larger than MULTIPART_MAX_PREAMBLE is rejected as malformed without buffering the whole payload', async () => {
+	it('rejects a preamble exceeding MULTIPART_MAX_PREAMBLE as malformed without buffering', async () => {
 		const boundary = 'preamble-bnd'
 		const chunkSize = 4096
 		// Deliberately far larger than the cap ever lets through, so
@@ -393,7 +393,7 @@ describe('parseMultipartRequest', () => {
 		)
 	})
 
-	it('reader cancellation: a mid-stream limit breach cancels the underlying reader', async () => {
+	it('cancels the underlying reader on a mid-stream limit breach', async () => {
 		const { request, cancelled } = buildCancelTrackingMultipartRequest([
 			{ kind: 'file', name: 'avatar', filename: 'big.bin', bytes: new Uint8Array(1000) },
 		])
@@ -403,7 +403,7 @@ describe('parseMultipartRequest', () => {
 		expect(cancelled.value).toBe(true)
 	})
 
-	it('a request abort mid-upload throws MultipartError and leaves the staging directory empty', async () => {
+	it('throws MultipartError on mid-upload request abort and clears the staging directory', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const bigFile = new Uint8Array(4000).fill(0x41)
@@ -488,10 +488,11 @@ describe('parseMultipartRequest', () => {
 			}
 			const request = new Request('http://test.local/upload', init)
 			const parsing = parseMultipartRequest(request, { directory: directory.path })
-			if (!waiting.signal.aborted)
-				await new Promise<void>((resolve) =>
-					waiting.signal.addEventListener('abort', () => resolve(), { once: true }),
-				)
+			await (waiting.signal.aborted
+				? Promise.resolve()
+				: new Promise<void>((resolve) =>
+						waiting.signal.addEventListener('abort', () => resolve(), { once: true }),
+					))
 			expect(directory.names()).toHaveLength(1)
 			controller.abort()
 			await expect(parsing).rejects.toSatisfy(
@@ -583,7 +584,7 @@ describe('parseMultipartRequest', () => {
 		}
 	})
 
-	it('an empty-filename part arriving AFTER the files limit was already met does not spuriously trip the limit', async () => {
+	it('allows an empty-filename part arriving after reaching the files limit without tripping it', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const request = buildMultipartRequest([
@@ -637,7 +638,7 @@ describe('parseMultipartRequest', () => {
 		expect(parsed?.fields.a).toBe('x'.repeat(10))
 	})
 
-	it('malformed matrix: missing boundary marker', async () => {
+	it('rejects a malformed multipart stream missing its boundary marker', async () => {
 		const boundary = `bnd-${Math.random()}`
 		const request = new Request('http://test.local/x', {
 			method: 'POST',
@@ -649,7 +650,7 @@ describe('parseMultipartRequest', () => {
 		)
 	})
 
-	it('malformed matrix: nameless part', async () => {
+	it('rejects a malformed multipart stream containing a nameless part', async () => {
 		const boundary = 'bnd1'
 		const body = `--${boundary}\r\nContent-Type: text/plain\r\n\r\nvalue\r\n--${boundary}--\r\n`
 		const request = new Request('http://test.local/x', {
@@ -662,7 +663,7 @@ describe('parseMultipartRequest', () => {
 		)
 	})
 
-	it('malformed matrix: unterminated boundary (stream ends mid-part)', async () => {
+	it('rejects a malformed multipart stream with an unterminated boundary mid-part', async () => {
 		const boundary = 'bnd2'
 		const body = `--${boundary}\r\nContent-Disposition: form-data; name="a"\r\n\r\nvalue-no-terminator`
 		const request = new Request('http://test.local/x', {
@@ -675,7 +676,7 @@ describe('parseMultipartRequest', () => {
 		)
 	})
 
-	it('malformed matrix: oversized header block with no blank line ever arriving', async () => {
+	it('rejects a malformed multipart stream with an oversized header block without a blank line', async () => {
 		const boundary = 'bnd3'
 		const oversizedHeaderLine = `X-Custom: ${'a'.repeat(20_000)}`
 		const body = `--${boundary}\r\nContent-Disposition: form-data; name="a"\r\n${oversizedHeaderLine}`
@@ -734,7 +735,7 @@ describe('parseMultipartRequest', () => {
 
 describe('staging security', () => {
 	it.runIf(process.platform !== 'win32')(
-		'the default staging directory is created with mode 0o700',
+		'creates the default staging directory with mode 0o700',
 		async () => {
 			const request = buildMultipartRequest([
 				{
@@ -748,7 +749,7 @@ describe('staging security', () => {
 			const body = await parseMultipartRequest(request)
 			const path = body?.files.avatar?.[0]?.path
 			expect(path).toBeDefined()
-			if (path === undefined) return
+			if (path === undefined) throw new Error('Expected staged path')
 			const info = await stat(dirname(path))
 			expect(info.mode & 0o777).toBe(0o700)
 			await unlink(path)
@@ -756,7 +757,7 @@ describe('staging security', () => {
 	)
 
 	it.runIf(process.platform !== 'win32')(
-		'a staged upload file is written with mode 0o600',
+		'writes a staged upload file with mode 0o600',
 		async () => {
 			const directory = createScratch({ prefix: 'middleware-multipart-' })
 			try {
@@ -772,7 +773,7 @@ describe('staging security', () => {
 				const body = await parseMultipartRequest(request, { directory: directory.path })
 				const path = body?.files.avatar?.[0]?.path
 				expect(path).toBeDefined()
-				if (path === undefined) return
+				if (path === undefined) throw new Error('Expected staged path')
 				const info = await stat(path)
 				expect(info.mode & 0o777).toBe(0o600)
 			} finally {

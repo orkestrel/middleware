@@ -1,5 +1,6 @@
 import type { FileHandle } from 'node:fs/promises'
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http'
+import type { Matrix } from '@orkestrel/test'
 import type { CookieJarInterface, ScratchInterface } from '@orkestrel/test/server'
 import type {
 	AssetRepresentation,
@@ -56,9 +57,10 @@ import { connect, createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
-import { createCookieJar, createLoopback, createScratch } from '@orkestrel/test/server'
+import { createCookieJar, createLoopback, createScratch, readMatrix } from '@orkestrel/test/server'
 import { createDispatcher } from '@orkestrel/router'
 import { createServer, createSigner, HTTPError } from '@orkestrel/server'
 import { createRecorder, requireValue, waitForAbort, waitForDelay } from '@orkestrel/test'
@@ -3315,3 +3317,8 @@ export const READ_RETENTION_COUNT = 100_000
  * below the smallest defect reading.
  */
 export const READ_RETENTION_BOUND = 8
+
+/** Reads a test decision or transition matrix fixture under `tests/fixtures/matrices/`. */
+export function readMiddlewareMatrix(scope: string): Matrix {
+	return readMatrix(fileURLToPath(new URL('./fixtures/matrices', import.meta.url)), scope)
+}

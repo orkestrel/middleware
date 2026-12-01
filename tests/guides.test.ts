@@ -63,7 +63,7 @@ await new GuideCommand({
 	const manifest = parseJSON(requireValue(files['package.json'], 'Missing inventory: package.json'))
 	if (!isRecord(manifest)) throw new Error('Invalid package manifest: package.json')
 
-	it('manifest lists at least one guide', () => {
+	it('lists at least one guide in the manifest', () => {
 		expect(report.input).toEqual([])
 		expect(rows.length).toBeGreaterThan(0)
 		expect(own.entry.spec).toBe(GUIDE_SPEC)
@@ -89,132 +89,128 @@ await new GuideCommand({
 		expect(report.pitch).toEqual([])
 	})
 
-	for (const { entry, guide, source } of rows) {
-		describe(`${entry.concept}`, () => {
-			it('uses only listed fence languages', () => {
-				expect(report.fences.filter((finding) => finding.spec === entry.spec)).toEqual([])
-			})
+	describe.for(rows)('$entry.concept', ({ entry, guide, source }) => {
+		it('uses only listed fence languages', () => {
+			expect(report.fences.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
 
-			it('extracts a non-empty documented surface', () => {
-				expect(guide.surface().length).toBeGreaterThan(0)
-			})
-			it('re-exports every direct declaration that is not named internal', () => {
-				const stranded = findMissingSymbols(source.exports(), source.surface())
-				expect(stranded.filter((key) => !INTERNAL.includes(key))).toEqual([])
-			})
-			it('names no symbol internal that the barrel already exports', () => {
-				const stranded = findMissingSymbols(source.exports(), source.surface())
-				expect(INTERNAL.filter((key) => !stranded.includes(key))).toEqual([])
-			})
-			it('re-exports only direct declarations', () => {
-				expect(findMissingSymbols(source.surface(), source.exports())).toEqual([])
-			})
-			it('documents every barrel export', () => {
-				expect(findMissingSymbols(source.surface(), guide.surface())).toEqual([])
-			})
-			it('documents only barrel exports', () => {
-				expect(findMissingSymbols(guide.surface(), source.surface())).toEqual([])
-			})
+		it('extracts a non-empty documented surface', () => {
+			expect(guide.surface().length).toBeGreaterThan(0)
+		})
+		it('re-exports every direct declaration that is not named internal', () => {
+			const stranded = findMissingSymbols(source.exports(), source.surface())
+			expect(stranded.filter((key) => !INTERNAL.includes(key))).toEqual([])
+		})
+		it('names no symbol internal that the barrel already exports', () => {
+			const stranded = findMissingSymbols(source.exports(), source.surface())
+			expect(INTERNAL.filter((key) => !stranded.includes(key))).toEqual([])
+		})
+		it('re-exports only direct declarations', () => {
+			expect(findMissingSymbols(source.surface(), source.exports())).toEqual([])
+		})
+		it('documents every barrel export', () => {
+			expect(findMissingSymbols(source.surface(), guide.surface())).toEqual([])
+		})
+		it('documents only barrel exports', () => {
+			expect(findMissingSymbols(guide.surface(), source.surface())).toEqual([])
+		})
 
-			it('exposes no hidden module-scope declarations', () => {
-				expect(source.hidden().map(computeSymbolKey)).toEqual([])
-			})
+		it('exposes no hidden module-scope declarations', () => {
+			expect(source.hidden().map(computeSymbolKey)).toEqual([])
+		})
 
-			for (const group of guide.methods()) {
-				const members = source.methods(group.interface).map((method) => method.name)
-				const documented = group.methods.map((method) => method.name)
+		describe.for(
+			guide.methods().map((group) => {
 				const entity = group.interface.replace(/Interface$/, '')
-				describe(`${group.interface}`, () => {
-					it('documents at least one method', () => {
-						expect(group.methods.length).toBeGreaterThan(0)
-					})
-					it('documents every interface method', () => {
-						expect(findMissing(members, documented)).toEqual([])
-					})
-					it('documents no phantom method', () => {
-						expect(findMissing(documented, members)).toEqual([])
-					})
-					it(`${entity} exposes no undocumented method`, () => {
-						const extra =
-							entity === group.interface
-								? []
-								: findMissing(
-										source.methods(entity).map((method) => method.name),
-										documented,
-									)
-						expect(extra).toEqual([])
-					})
-				})
-			}
-
-			// The equality gate: a `Summary` cell against its export's description paragraph, a
-			// titled fence against the `@example` of that title. `findDrift` owns the comparison
-			// and names the guide and source; converge them with `npm run test:guides`, never by
-			// weakening this assertion. `findDrift` pairs an example only where a title is
-			// present on both sides, so an untitled `@example` block is outside this case. Each
-			// collected line is the spec, the key, and each side's text or `absent` — the same
-			// worklist `npm run test:guides` prints, so a failure here is read the way that command's
-			// output is.
-			it('keeps every compared summary and example equal to its source', () => {
-				expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
+				return {
+					group,
+					members: source.methods(group.interface).map((method) => method.name),
+					documented: group.methods.map((method) => method.name),
+					entity,
+					examples:
+						entity === group.interface
+							? source.examples(group.interface).map((example) => example.name)
+							: source
+									.examples(group.interface)
+									.map((example) => example.name)
+									.concat(source.examples(entity).map((example) => example.name)),
+				}
+			}),
+		)('$group.interface', ({ group, members, documented, entity, examples }) => {
+			it('documents at least one method', () => {
+				expect(group.methods.length).toBeGreaterThan(0)
 			})
-
-			it('documents an example for every Surface function', () => {
-				expect(report.examples.functions.filter((finding) => finding.spec === entry.spec)).toEqual(
-					[],
-				)
+			it('documents every interface method', () => {
+				expect(findMissing(members, documented)).toEqual([])
 			})
-
-			for (const group of guide.methods()) {
-				const entity = group.interface.replace(/Interface$/, '')
-				const documented = group.methods.map((method) => method.name)
-				const examples =
+			it('documents no phantom method', () => {
+				expect(findMissing(documented, members)).toEqual([])
+			})
+			it('exposes no undocumented method on the implementing class', () => {
+				const extra =
 					entity === group.interface
-						? source.examples(group.interface).map((example) => example.name)
-						: source
-								.examples(group.interface)
-								.map((example) => example.name)
-								.concat(source.examples(entity).map((example) => example.name))
-				describe(`${group.interface} examples`, () => {
-					it('documents an example for every method', () => {
-						const fences = guide
-							.fences()
-							.filter((fence) => fence.language === EXAMPLE_LANGUAGE)
-							.map((fence) => fence.code)
-						expect(findUnexampled(documented, fences, examples)).toEqual([])
-					})
-				})
-			}
+						? []
+						: findMissing(
+								source.methods(entity).map((method) => method.name),
+								documented,
+							)
+				expect(extra).toEqual([])
+			})
+			it('documents an example for every method', () => {
+				const fences = guide
+					.fences()
+					.filter((fence) => fence.language === EXAMPLE_LANGUAGE)
+					.map((fence) => fence.code)
+				expect(findUnexampled(documented, fences, examples)).toEqual([])
+			})
+		})
 
-			it('imports only real exports in every ```ts fence', () => {
-				const fences = guide.fences().filter((fence) => fence.language === EXAMPLE_LANGUAGE)
-				for (const fence of fences) {
-					for (const { specifier, names } of extractFenceImports(fence.code)) {
-						const imported = sources.source(specifier)
-						if (imported === undefined) continue
-						const surface = imported.surface().map((symbol) => symbol.name)
+		// The equality gate: a `Summary` cell against its export's description paragraph, a
+		// titled fence against the `@example` of that title. `findDrift` owns the comparison
+		// and names the guide and source; converge them with `npm run test:guides`, never by
+		// weakening this assertion. `findDrift` pairs an example only where a title is
+		// present on both sides, so an untitled `@example` block is outside this case. Each
+		// collected line is the spec, the key, and each side's text or `absent` — the same
+		// worklist `npm run test:guides` prints, so a failure here is read the way that command's
+		// output is.
+		it('keeps every compared summary and example equal to its source', () => {
+			expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('documents an example for every Surface function', () => {
+			expect(report.examples.functions.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('imports only real exports in every ```ts fence', () => {
+			const fences = guide.fences().filter((fence) => fence.language === EXAMPLE_LANGUAGE)
+			for (const fence of fences) {
+				for (const { specifier, names } of extractFenceImports(fence.code)) {
+					const imported = sources.source(specifier)
+					for (const surface of imported === undefined
+						? []
+						: [imported.surface().map((symbol) => symbol.name)]) {
 						expect(findMissing(names, surface)).toEqual([])
 					}
 				}
-			})
-
-			it('resolves every relative link', () => {
-				const broken = guide
-					.links()
-					.filter((href) => !isExternalLink(href))
-					.map((href) => resolveLink(entry.spec, href))
-					.filter((path) => !source.exists(path))
-				expect(broken).toEqual([])
-			})
-			it('links only to test files that exist', () => {
-				const missing = guide
-					.tests()
-					.map((href) => resolveLink(entry.spec, href))
-					.filter((path) => !source.exists(path))
-				expect(missing).toEqual([])
-			})
+			}
 		})
-	}
+
+		it('resolves every relative link', () => {
+			const broken = guide
+				.links()
+				.filter((href) => !isExternalLink(href))
+				.map((href) => resolveLink(entry.spec, href))
+				.filter((path) => !source.exists(path))
+			expect(broken).toEqual([])
+		})
+		it('links only to test files that exist', () => {
+			const missing = guide
+				.tests()
+				.map((href) => resolveLink(entry.spec, href))
+				.filter((path) => !source.exists(path))
+			expect(missing).toEqual([])
+		})
+	})
 
 	// The EXECUTED half. Every preceding check reads a name — from the guide text or
 	// from the barrel — and a name that resolves proves nothing about the sentence

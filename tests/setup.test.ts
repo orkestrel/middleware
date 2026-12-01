@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionState } from '@src/server'
+import { MemorySessionStore, Session, SessionControl } from '@src/server'
 import {
 	ContentTooLargeError,
 	createSigner,
@@ -9,24 +10,39 @@ import {
 } from '@orkestrel/server'
 import {
 	buildControlRecord,
+	buildCORSCases,
+	buildCSRFCases,
+	buildSessionControlScenarios,
 	buildTestRequest,
 	buildSession,
 	buildStore,
 	compressibleBody,
+	CORS_SUBJECTS,
+	createCountedStore,
 	createEchoTerminal,
 	createManualClock,
+	createOversizedContext,
 	createRecordingNext,
 	createRecordingSigner,
 	createRecordingTerminal,
 	createTestContext,
 	createTestTransport,
 	createWritingTerminal,
+	CSRF_SUBJECTS,
 	decompress,
 	ECHO_MARKER,
 	fillLimiterStore,
 	fillSessionStore,
+	isAuthorizedSession,
 	LIMITER_LIMITS,
 	measureLimiterGrowth,
+	measureStoreGrowth,
+	MiddlewareValue,
+	resolveSessionControlState,
+	restoreMarkedSession,
+	SESSION_CONTROL_EVENTS,
+	SESSION_CONTROL_STATES,
+	SESSION_CONTROL_SUBJECTS,
 	timeLimiterInserts,
 	issueToken,
 	measureSessionGrowth,
@@ -462,5 +478,80 @@ describe('the eviction cost row', () => {
 		const growth = await measureLimiterGrowth(64, 256)
 		expect(Number.isFinite(growth)).toBe(true)
 		expect(growth).toBeGreaterThan(0)
+	})
+})
+
+describe('session and store helper coverage', () => {
+	it('holds and updates mutable callback state via MiddlewareValue', () => {
+		const holder = new MiddlewareValue(1)
+		expect(holder.value).toBe(1)
+		holder.value = 42
+		expect(holder.value).toBe(42)
+	})
+
+	it('restores valid sessions with the rebuilt marker and rejects invalid records', () => {
+		const record = { id: 'sess-1', state: { role: 'editor' } }
+		const restored = restoreMarkedSession(record)
+		expect(restored?.id).toBe('sess-1')
+		expect(restored?.state.get('role')).toBe('editor')
+		expect(restored?.state.get('rebuilt')).toBe('injected')
+		expect(restoreMarkedSession('bad-input')).toBeUndefined()
+	})
+
+	it('checks authorization state on real Session instances', () => {
+		const plain = buildSession('plain')
+		const authorized = buildSession('auth')
+		authorized.set('authorized', true)
+		expect(isAuthorizedSession(plain)).toBe(false)
+		expect(isAuthorizedSession(authorized)).toBe(true)
+		expect(isAuthorizedSession({})).toBe(false)
+	})
+
+	it('rejects context.body() with ContentTooLargeError in createOversizedContext', async () => {
+		const context = createOversizedContext(buildTestRequest('/upload', { method: 'POST' }))
+		expect(context.method).toBe('POST')
+		context.abort()
+		await expect(context.body()).rejects.toBeInstanceOf(ContentTooLargeError)
+	})
+
+	it('delegates and counts persistence calls via createCountedStore and measures store growth', async () => {
+		const memory = new MemorySessionStore({ capacity: 16 })
+		const writes = new MiddlewareValue(0)
+		const counted = createCountedStore(memory, writes)
+		const session = new Session('counted-1')
+		await counted.set(session, 100)
+		expect(writes.value).toBe(1)
+		expect((await counted.get('counted-1', 100))?.id).toBe('counted-1')
+		await counted.delete('counted-1')
+		expect(await counted.get('counted-1', 100)).toBeUndefined()
+
+		const ratio = await measureStoreGrowth(32, 128, fillSessionStore, (store, ids) =>
+			timeSessionInserts(
+				store,
+				ids.map((id) => new Session(id)),
+			),
+		)
+		expect(Number.isFinite(ratio)).toBe(true)
+		expect(ratio).toBeGreaterThan(0)
+	})
+
+	it('resolves SessionControl states and builds deterministic matrix scenarios and cases', async () => {
+		const control = new SessionControl(new Session('ctrl-1'))
+		expect(resolveSessionControlState(control)).toBe('active')
+		control.regenerate()
+		expect(resolveSessionControlState(control)).toBe('rotated')
+		control.destroy()
+		expect(resolveSessionControlState(control)).toBe('destroyed')
+
+		expect(SESSION_CONTROL_STATES).toEqual(['active', 'rotated', 'destroyed'])
+		expect(SESSION_CONTROL_EVENTS).toEqual(['regenerate', 'destroy'])
+		expect(SESSION_CONTROL_SUBJECTS).toHaveLength(6)
+		expect(buildSessionControlScenarios()).toHaveLength(6)
+
+		expect(CORS_SUBJECTS).toHaveLength(18)
+		expect(await buildCORSCases()).toHaveLength(18)
+
+		expect(CSRF_SUBJECTS).toHaveLength(18)
+		expect(await buildCSRFCases()).toHaveLength(18)
 	})
 })

@@ -171,10 +171,10 @@ describe.each(IMPLEMENTATION_ROWS)('$door implementation key $key', (row) => {
 		)
 		const outcome = row.own({ ...row.bag, [row.key]: implementation })
 		expect(outcome.success).toBe(true)
-		if (!outcome.success) return
+		if (!outcome.success) throw outcome.error
 		const held: unknown = outcome.value
 		expect(isRecord(held)).toBe(true)
-		if (!isRecord(held)) return
+		if (!isRecord(held)) throw new Error('Expected held record')
 		expect(held[row.key]).toBe(implementation)
 	})
 
@@ -185,10 +185,10 @@ describe.each(IMPLEMENTATION_ROWS)('$door implementation key $key', (row) => {
 		)
 		const outcome = row.own({ ...row.bag, [row.key]: implementation })
 		expect(outcome.success).toBe(true)
-		if (!outcome.success) return
+		if (!outcome.success) throw outcome.error
 		const held: unknown = outcome.value
 		expect(isRecord(held)).toBe(true)
-		if (!isRecord(held)) return
+		if (!isRecord(held)) throw new Error('Expected held record')
 		expect(held[row.key]).toBe(implementation)
 	})
 
@@ -198,7 +198,9 @@ describe.each(IMPLEMENTATION_ROWS)('$door implementation key $key', (row) => {
 		)
 		const outcome = attempt(() => row.admit({ ...row.bag, [row.key]: implementation }))
 		expect(outcome.success).toBe(false)
-		if (outcome.success || !(outcome.error instanceof ContractError)) return
+		if (outcome.success || !(outcome.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(outcome.error.message).toContain(`${row.door}: `)
 		expect(outcome.error.code).toBe('structure')
 		expect(outcome.error.context?.path).toEqual([row.key, member])
@@ -211,20 +213,24 @@ describe.each(IMPLEMENTATION_ROWS)('$door implementation key $key', (row) => {
 		])
 		const outcome = attempt(() => row.admit({ ...row.bag, [row.key]: implementation }))
 		expect(outcome.success).toBe(false)
-		if (outcome.success || !(outcome.error instanceof ContractError)) return
+		if (outcome.success || !(outcome.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(outcome.error.context?.path).toEqual([row.key, member])
 	})
 
 	it('refuses a value that is not an object at the key path', () => {
 		const outcome = attempt(() => row.admit({ ...row.bag, [row.key]: 'implementation' }))
 		expect(outcome.success).toBe(false)
-		if (outcome.success || !(outcome.error instanceof ContractError)) return
+		if (outcome.success || !(outcome.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(outcome.error.context?.path).toEqual([row.key])
 	})
 })
 
 describe.each(ADMISSION_DOORS)('$name', (door) => {
-	it.each(listAdmissionRows(door))('$title', (row) => {
+	it.each(listAdmissionRows(door))('validates admission case $title', (row) => {
 		const outcome = runAdmission(door, row)
 		expect(outcome.refusal).toBe(row.path === undefined ? undefined : 'ContractError')
 		expect(outcome.path).toEqual(row.path)

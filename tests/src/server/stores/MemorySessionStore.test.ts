@@ -63,7 +63,7 @@ describe('MemorySessionStore get/set', () => {
 		expect((await store.get('a', 0))?.id).toBe('a')
 	})
 
-	it('a later set replaces the session payload for the same id', async () => {
+	it('replaces the session payload for the same id on a later set', async () => {
 		const store = new MemorySessionStore<Session>()
 		await store.set(buildSession('a', 'first'), 0)
 		await store.set(buildSession('a', 'second'), 100)
@@ -84,14 +84,14 @@ describe('MemorySessionStore idle (ttl) eviction', () => {
 		expect(await store.get('a', 1_000)).toBeUndefined()
 	})
 
-	it('a live read touches seen, resetting the idle window', async () => {
+	it('touches seen on a live read, resetting the idle window', async () => {
 		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 900))?.id).toBe('a')
 		expect((await store.get('a', 1_800))?.id).toBe('a')
 	})
 
-	it('evicting an idle-expired session removes it permanently', async () => {
+	it('removes an idle-expired session permanently upon eviction', async () => {
 		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect(await store.get('a', 1_000)).toBeUndefined()
@@ -163,7 +163,7 @@ describe('MemorySessionStore capacity', () => {
 		expect((await store.get('c', 0))?.state.get('mark')).toBe('3')
 	})
 
-	it('a live read refreshes recency, so a session only read survives later inserts that a write would not', async () => {
+	it('refreshes recency on a live read so read sessions survive later inserts', async () => {
 		const store = new MemorySessionStore<Session>({ capacity: 2 })
 		await store.set(buildSession('read', '1'), 0)
 		await store.set(buildSession('idle', '2'), 0)

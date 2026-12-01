@@ -17,7 +17,7 @@ describe('Session', () => {
 		expect(session.state.size).toBe(0)
 	})
 
-	it('a handler reads state directly and writes it through the mutators', () => {
+	it('reads state directly and mutates it via the mutators', () => {
 		const session = new Session('abc123')
 		session.set('userId', 'u_1')
 		expect(session.state.get('userId')).toBe('u_1')
@@ -25,12 +25,12 @@ describe('Session', () => {
 		expect(session.state.has('userId')).toBe(false)
 	})
 
-	it('delete reports false for a key the session never held', () => {
+	it('reports false from delete for a key the session never held', () => {
 		const session = new Session('abc123')
 		expect(session.delete('absent')).toBe(false)
 	})
 
-	it('clear empties the state and leaves the id in place', () => {
+	it('empties the state on clear and leaves the id in place', () => {
 		const session = new Session('abc123')
 		session.set('userId', 'u_1')
 		session.set('role', 'admin')
@@ -39,7 +39,7 @@ describe('Session', () => {
 		expect(session.id).toBe('abc123')
 	})
 
-	it('two sessions constructed with the same id carry independent state', () => {
+	it('keeps independent state across two sessions constructed with the same id', () => {
 		const first = new Session('same-id')
 		const second = new Session('same-id')
 		first.set('key', 'value')

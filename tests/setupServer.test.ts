@@ -12,8 +12,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { requireValue, waitForCondition, waitForDelay } from '@orkestrel/test'
-import { createScratch } from '@orkestrel/test/server'
+import { createCookieJar, createScratch } from '@orkestrel/test/server'
 import {
+	ARM_CELLS,
+	BODY_CELLS,
 	COST_GROWTH_BOUND,
 	measureReadRetention,
 	READ_RETENTION_BOUND,
@@ -33,17 +35,42 @@ import {
 	countActiveFileRequests,
 	createAssetSource,
 	detectClosedHandle,
+	driveCell,
+	FORWARDED_CELLS,
+	HEADER_CELLS,
 	JPEG_MAGIC,
 	PNG_MAGIC,
 	ADMISSION_DOORS,
 	describeAdmissionValue,
 	listAdmissionRows,
 	locateRefusal,
+	openSession,
 	placeValue,
+	probeLoopbackAlias,
+	RANGE_CELLS,
+	readArms,
+	readBodies,
+	readCollector,
+	readFlood,
+	readForwarded,
+	readMiddlewareMatrix,
+	readRangeCell,
+	readRevalidation,
+	readSecurityCell,
+	readVaryCell,
 	resolveSecondDevicePath,
+	REVALIDATION_CELLS,
 	runAdmission,
 	SECOND_DEVICE_CANDIDATES,
+	sendStack,
+	settleHeap,
 	spreadBag,
+	STACK_ORDERS,
+	startExchange,
+	startProxy,
+	startStack,
+	startStacks,
+	VARY_CELLS,
 	withoutKey,
 	appendForwardedHops,
 	buildTokenHeaders,
@@ -61,7 +88,7 @@ import {
 	refuseSession,
 	STACK_BOUNDARY,
 } from './setupServer.js'
-import type { StackReply } from './setupServer.js'
+import type { ExchangeFixtureInterface, StackReply } from './setupServer.js'
 import type { SessionState } from '@src/server'
 import { createHeaderTransport, createSession } from '@src/server'
 import { MiddlewareValue, buildTestRequest, createTestContext } from './setup.js'
@@ -78,7 +105,7 @@ import { MiddlewareValue, buildTestRequest, createTestContext } from './setup.js
 // `realpathSync` for escape.
 
 describe('PNG_MAGIC and JPEG_MAGIC', () => {
-	it('carry the real image signature bytes', () => {
+	it('carries the real image signature bytes', () => {
 		expect(Buffer.from(PNG_MAGIC).toString('latin1')).toBe('\x89PNG\r\n\x1a\n')
 		expect(Buffer.from(JPEG_MAGIC).toString('hex')).toBe('ffd8ff')
 	})
@@ -330,13 +357,9 @@ describe('buildCancelTrackingMultipartRequest', () => {
 describe('buildChunkedStream', () => {
 	it('delivers the payload in order, in chunks no larger than asked, then closes', async () => {
 		const payload = Uint8Array.from({ length: 200 }, (_value, index) => index % 256)
-		const reader = buildChunkedStream(payload, 64).getReader()
 		const sizes: number[] = []
 		const collected: number[] = []
-		for (;;) {
-			const { done, value } = await reader.read()
-			if (done) break
-			if (value === undefined) throw new Error('the chunked stream enqueued no bytes')
+		for await (const value of buildChunkedStream(payload, 64)) {
 			sizes.push(value.byteLength)
 			collected.push(...value)
 		}
@@ -664,5 +687,74 @@ describe('the composed-stack fixtures', () => {
 			'x-csrf-token': 'abc',
 		})
 		expect(buildTokenHeaders(undefined, { accept: 'text/html' })).toEqual({ accept: 'text/html' })
+	})
+
+	it('exposes the V8 collector, settles the heap, and parses test matrices', async () => {
+		const collect = readCollector()
+		expect(typeof collect).toBe('function')
+		await settleHeap(collect)
+		expect(readMiddlewareMatrix('sessionControl').rows).toHaveLength(6)
+	})
+
+	it('starts exchange servers and reverse proxies with clean teardown', async () => {
+		const running: ExchangeFixtureInterface[] = []
+		const exchange = await startExchange(running, [])
+		const proxy = await startProxy(exchange.url, undefined)
+		try {
+			expect(running).toHaveLength(1)
+			const direct = await sendStack(exchange.url, { path: '/plain' })
+			expect(direct.status).toBe(200)
+			expect(direct.text).toBe('plain')
+
+			const proxied = await sendStack(proxy.url, { path: '/plain' })
+			expect(proxied.status).toBe(200)
+			expect(proxy.hops).toHaveLength(1)
+			expect(typeof (await probeLoopbackAlias())).toBe('boolean')
+		} finally {
+			await proxy.destroy()
+			await exchange.stop()
+		}
+	})
+
+	it('starts individual and full composed stacks and exercises every stack oracle reader', async () => {
+		const single = await startStack({
+			order: STACK_ORDERS.oracle,
+			forwarded: { proxies: 1 },
+			engine: 'web',
+		})
+		const stacks = await startStacks()
+		try {
+			const jar = createCookieJar()
+			const token = await openSession(single, jar)
+			expect(token.length).toBeGreaterThan(0)
+
+			const cell = requireValue(ARM_CELLS[0])
+			expect((await driveCell(single, cell, jar)).status).toBe(200)
+			expect(await readArms(single, cell)).toEqual({ granted: 200, refused: true })
+
+			const forwarded = await readForwarded(stacks, requireValue(FORWARDED_CELLS[1]))
+			expect(forwarded.resolved).toBe(forwarded.expected)
+
+			const security = await readSecurityCell(single, requireValue(HEADER_CELLS[0]))
+			expect(security.observed).toEqual(security.expected)
+
+			const vary = await readVaryCell(single, requireValue(VARY_CELLS[0]))
+			expect(vary.observed).toEqual(vary.expected)
+
+			const range = await readRangeCell(stacks, requireValue(RANGE_CELLS[0]))
+			expect(range).toEqual({ status: 206, coding: null })
+
+			const revalidation = await readRevalidation(single, requireValue(REVALIDATION_CELLS[0]))
+			expect(revalidation.observed).toEqual(revalidation.expected)
+
+			const bodies = await readBodies(stacks, 'canonical', requireValue(BODY_CELLS[0]))
+			expect(bodies.variant).toEqual(bodies.reference)
+
+			expect(await readFlood(stacks.capacity, '/page')).toBe('lamp')
+			expect(await readFlood(stacks.capacity, '/mark')).toBe('none')
+		} finally {
+			await single.stop()
+			await stacks.stop()
+		}
 	})
 })

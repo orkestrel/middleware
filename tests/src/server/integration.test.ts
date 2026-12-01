@@ -1,6 +1,7 @@
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { requireValue } from '@orkestrel/test'
 import { createCookieJar } from '@orkestrel/test/server'
+import { MiddlewareValue } from '../../setup.js'
 import {
 	ARM_CELLS,
 	BODY_CELLS,
@@ -40,286 +41,341 @@ import {
 // the full onion. Each expectation comes from a declared invariant, from what the fixture itself
 // sent or appended, or from a bare-route control; none comes from battery code.
 
-const stacks = await startStacks()
-const oracle = stacks.orders.oracle
+type StackSet = Awaited<ReturnType<typeof startStacks>>
 
-afterAll(async () => {
-	await stacks.stop()
-})
+const STACK_ARRANGEMENTS = ['oracle', 'canonical', 'deadline'] as const
+const COMPRESSION_ENGINES = [
+	['createCompression', 'orders'],
+	['createNodeCompression', 'nodes'],
+] as const
+const DIRECT_FORWARDED_CELLS = FORWARDED_CELLS.filter((cell) => !cell.proxied)
+const PROXIED_FORWARDED_CELLS = FORWARDED_CELLS.filter((cell) => cell.proxied)
 
-describe('invariant 1: no 5xx unless the handler threw a non-HTTPError', () => {
-	it('a handler that throws a non-HTTPError answers 500 (control)', async () => {
-		const reply = await sendStack(oracle.url, { path: '/fault' })
-		expect(reply.status).toBe(500)
+describe('composed stack invariants', () => {
+	const suite = new MiddlewareValue<StackSet | undefined>(undefined)
+
+	beforeAll(async () => {
+		suite.value = await startStacks()
 	})
 
-	for (const cell of FAULT_CELLS)
-		it(`${cell.title}`, async () => {
+	afterAll(async () => {
+		const started = suite.value
+		suite.value = undefined
+		await started?.stop()
+	})
+
+	describe('invariant 1: no 5xx unless the handler threw a non-HTTPError', () => {
+		it('answers 500 when a handler throws a non-HTTPError (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, { path: '/fault' })
+			expect(reply.status).toBe(500)
+		})
+
+		it.for(FAULT_CELLS)('returns below 500 for $title', async (cell) => {
+			const oracle = requireValue(suite.value).orders.oracle
 			expect((await driveCell(oracle, cell, createCookieJar())).status).toBeLessThan(500)
 		})
-})
+	})
 
-describe('invariant 2: the credentialed and uncredentialed arms agree, route by route', () => {
-	for (const cell of ARM_CELLS)
-		it(`${cell.title}`, async () => {
+	describe('invariant 2: the credentialed and uncredentialed arms agree, route by route', () => {
+		it.for(ARM_CELLS)('matches arm expectations for $title', async (cell) => {
+			const oracle = requireValue(suite.value).orders.oracle
 			expect(await readArms(oracle, cell)).toEqual({ granted: 200, refused: true })
 		})
-})
+	})
 
-describe('invariant 3: the resolved IP is the socket peer or a hop the fixture appended', () => {
-	const direct = FORWARDED_CELLS.filter((cell) => !cell.proxied)
-	const proxied = FORWARDED_CELLS.filter((cell) => cell.proxied)
-
-	for (const cell of direct)
-		it(`${cell.title}`, async () => {
+	describe('invariant 3: the resolved IP is the socket peer or a hop the fixture appended', () => {
+		it.for(DIRECT_FORWARDED_CELLS)('resolves forwarded IP directly for $title', async (cell) => {
+			const stacks = requireValue(suite.value)
 			const { resolved, expected } = await readForwarded(stacks, cell)
 			expect(resolved).toBe(expected)
 		})
 
-	// A host that routes only 127.0.0.1 refuses the proxy's bind to a second loopback address
-	// (`EADDRNOTAVAIL`), and then the hop the proxy appends equals the server's socket peer.
-	describe.runIf(stacks.alias)(
-		'through the proxy fixture from 127.0.0.2, run only where the host routes 127.0.0.2 (a bind refused with EADDRNOTAVAIL skips it)',
-		() => {
-			it('the proxy reaches the server from an address apart from the hop it appends (control)', async () => {
-				await sendStack(oracle.proxy, { path: '/client' })
-				expect(requireValue(oracle.hops.at(-1))).not.toBe(oracle.peer)
-			})
+		it('reaches the server through the proxy from an address apart from the hop it appends (control)', async (context) => {
+			const stacks = requireValue(suite.value)
+			context.skip(!stacks.alias, 'requires loopback 127.0.0.2 alias')
+			const oracle = stacks.orders.oracle
+			await sendStack(oracle.proxy, { path: '/client' })
+			expect(requireValue(oracle.hops.at(-1))).not.toBe(oracle.peer)
+		})
 
-			for (const cell of proxied)
-				it(`${cell.title}`, async () => {
-					const { resolved, expected } = await readForwarded(stacks, cell)
-					expect(resolved).toBe(expected)
-				})
-		},
-	)
-})
-
-describe('invariant 4: no script-readable value holds the session id', () => {
-	it('the recognizer finds the session id in the HttpOnly session cookie (control)', async () => {
-		const reply = await sendStack(oracle.url, { path: '/mark' }, createCookieJar())
-		const sealed = reply.cookies.filter((field) => isHttpOnlyCookie(field))
-		expect(sealed.some((field) => oracle.ids.some((id) => holdsValue(field, id)))).toBe(true)
-	})
-
-	it('a cookie-less GET /token', async () => {
-		const reply = await sendStack(oracle.url, { path: '/token' }, createCookieJar())
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
-	})
-
-	it('GET /token inside an open session, whose token binds to the live session', async () => {
-		const jar = createCookieJar()
-		await openSession(oracle, jar)
-		const reply = await sendStack(oracle.url, { path: '/token' }, jar)
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
-	})
-
-	it('GET /page inside an open session', async () => {
-		const jar = createCookieJar()
-		await openSession(oracle, jar)
-		const reply = await sendStack(oracle.url, { path: '/page' }, jar)
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
-	})
-
-	it('GET /static/index.html inside an open session', async () => {
-		const jar = createCookieJar()
-		await openSession(oracle, jar)
-		const reply = await sendStack(oracle.url, { path: '/static/index.html' }, jar)
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
-	})
-
-	it('POST /rotate, which regenerates the session', async () => {
-		const jar = createCookieJar()
-		const token = await openSession(oracle, jar)
-		const reply = await sendStack(
-			oracle.url,
-			{ method: 'POST', path: '/rotate', headers: { 'x-csrf-token': token } },
-			jar,
+		it.for(PROXIED_FORWARDED_CELLS)(
+			'resolves proxied forwarded IP for $title',
+			async (cell, context) => {
+				const stacks = requireValue(suite.value)
+				context.skip(!stacks.alias, 'requires loopback 127.0.0.2 alias')
+				const { resolved, expected } = await readForwarded(stacks, cell)
+				expect(resolved).toBe(expected)
+			},
 		)
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
 	})
 
-	it('POST /echo inside an open session', async () => {
-		const jar = createCookieJar()
-		const token = await openSession(oracle, jar)
-		const reply = await sendStack(oracle.url, buildEchoRequest(token), jar)
-		expect(listHeldValues(reply, oracle.ids)).toEqual([])
-	})
-})
+	describe('invariant 4: no script-readable value holds the session id', () => {
+		it('finds the session id only in the HttpOnly session cookie (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, { path: '/mark' }, createCookieJar())
+			const sealed = reply.cookies.filter((field) => isHttpOnlyCookie(field))
+			expect(sealed.some((field) => oracle.ids.some((id) => holdsValue(field, id)))).toBe(true)
+		})
 
-describe('invariant 5: Vary: Origin sits on every response and preflight in list mode', () => {
-	for (const cell of VARY_CELLS)
-		it(`${cell.title}`, async () => {
+		it('exposes no session id on a cookie-less GET /token', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, { path: '/token' }, createCookieJar())
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+
+		it('exposes no session id on GET /token inside an open session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			await openSession(oracle, jar)
+			const reply = await sendStack(oracle.url, { path: '/token' }, jar)
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+
+		it('exposes no session id on GET /page inside an open session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			await openSession(oracle, jar)
+			const reply = await sendStack(oracle.url, { path: '/page' }, jar)
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+
+		it('exposes no session id on GET /static/index.html inside an open session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			await openSession(oracle, jar)
+			const reply = await sendStack(oracle.url, { path: '/static/index.html' }, jar)
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+
+		it('exposes no session id on POST /rotate regenerating the session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			const token = await openSession(oracle, jar)
+			const reply = await sendStack(
+				oracle.url,
+				{ method: 'POST', path: '/rotate', headers: { 'x-csrf-token': token } },
+				jar,
+			)
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+
+		it('exposes no session id on POST /echo inside an open session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			const token = await openSession(oracle, jar)
+			const reply = await sendStack(oracle.url, buildEchoRequest(token), jar)
+			expect(listHeldValues(reply, oracle.ids)).toEqual([])
+		})
+	})
+
+	describe('invariant 5: Vary: Origin sits on every response and preflight in list mode', () => {
+		it.for(VARY_CELLS)('carries expected Vary headers for $title', async (cell) => {
+			const oracle = requireValue(suite.value).orders.oracle
 			const { observed, expected } = await readVaryCell(oracle, cell)
 			expect(observed).toEqual(expected)
 		})
 
-	it('a preflight from the allowed origin carries CORS headers (control)', async () => {
-		const reply = await sendStack(oracle.url, {
-			method: 'OPTIONS',
-			path: '/echo',
-			headers: { origin: STACK_ORIGIN, 'access-control-request-method': 'POST' },
+		it('carries CORS headers on a preflight from the allowed origin (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, {
+				method: 'OPTIONS',
+				path: '/echo',
+				headers: { origin: STACK_ORIGIN, 'access-control-request-method': 'POST' },
+			})
+			expect(listCORSHeaders(reply.headers)).toContain('access-control-allow-origin')
 		})
-		expect(listCORSHeaders(reply.headers)).toContain('access-control-allow-origin')
-	})
 
-	it('a preflight from a disallowed origin carries no CORS headers', async () => {
-		const reply = await sendStack(oracle.url, {
-			method: 'OPTIONS',
-			path: '/echo',
-			headers: { origin: STACK_FOREIGN_ORIGIN, 'access-control-request-method': 'POST' },
+		it('carries no CORS headers on a preflight from a disallowed origin', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, {
+				method: 'OPTIONS',
+				path: '/echo',
+				headers: { origin: STACK_FOREIGN_ORIGIN, 'access-control-request-method': 'POST' },
+			})
+			expect(listCORSHeaders(reply.headers)).toEqual([])
 		})
-		expect(listCORSHeaders(reply.headers)).toEqual([])
-	})
 
-	for (const cell of CANONICAL_VARY_CELLS)
-		it(`${cell.title}`, async () => {
+		it.for(CANONICAL_VARY_CELLS)('carries canonical Vary headers for $title', async (cell) => {
+			const stacks = requireValue(suite.value)
 			const { observed, expected } = await readVaryCell(stacks.orders.canonical, cell)
 			expect(observed).toEqual(expected)
 		})
-})
-
-describe('invariant 6: every earlier CSRF token of the session passes', () => {
-	it('the newest token passes (control)', async () => {
-		const jar = createCookieJar()
-		await openSession(oracle, jar)
-		const token = await openSession(oracle, jar)
-		expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
 	})
 
-	it('a token passes again after an unsafe request of the session', async () => {
-		const jar = createCookieJar()
-		const token = await openSession(oracle, jar)
-		await sendStack(oracle.url, buildEchoRequest(token), jar)
-		expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
+	describe('invariant 6: every earlier CSRF token of the session passes', () => {
+		it('accepts the newest CSRF token (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			await openSession(oracle, jar)
+			const token = await openSession(oracle, jar)
+			expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
+		})
+
+		it('accepts a CSRF token again after an unsafe request in the session', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			const token = await openSession(oracle, jar)
+			await sendStack(oracle.url, buildEchoRequest(token), jar)
+			expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
+		})
+
+		it('accepts the first tab CSRF token after a second tab opens', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			const first = await openSession(oracle, jar)
+			await openSession(oracle, jar)
+			expect((await sendStack(oracle.url, buildEchoRequest(first), jar)).status).toBe(200)
+		})
+
+		it('rejects a CSRF token minted by another session (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const other = await openSession(oracle, createCookieJar())
+			const jar = createCookieJar()
+			await openSession(oracle, jar)
+			expect((await sendStack(oracle.url, buildEchoRequest(other), jar)).status).toBe(403)
+		})
+
+		it('accepts a CSRF token after the page loads a static file', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const jar = createCookieJar()
+			const token = await openSession(oracle, jar)
+			await sendStack(oracle.url, { path: '/static/index.html' }, jar)
+			expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
+		})
+
+		it('accepts the newest CSRF token without a session (control)', async () => {
+			const stacks = requireValue(suite.value)
+			const jar = createCookieJar()
+			await openSession(stacks.anonymous, jar)
+			const token = await openSession(stacks.anonymous, jar)
+			expect((await sendStack(stacks.anonymous.url, buildEchoRequest(token), jar)).status).toBe(200)
+		})
+
+		it('accepts the first tab CSRF token after a second tab opens without a session', async () => {
+			const stacks = requireValue(suite.value)
+			const jar = createCookieJar()
+			const first = await openSession(stacks.anonymous, jar)
+			await openSession(stacks.anonymous, jar)
+			expect((await sendStack(stacks.anonymous.url, buildEchoRequest(first), jar)).status).toBe(200)
+		})
+
+		it('accepts a CSRF token after loading a static file without a session', async () => {
+			const stacks = requireValue(suite.value)
+			const jar = createCookieJar()
+			const token = await openSession(stacks.anonymous, jar)
+			await sendStack(stacks.anonymous.url, { path: '/static/index.html' }, jar)
+			expect((await sendStack(stacks.anonymous.url, buildEchoRequest(token), jar)).status).toBe(200)
+		})
 	})
 
-	it('the first tab token passes after a second tab opens', async () => {
-		const jar = createCookieJar()
-		const first = await openSession(oracle, jar)
-		await openSession(oracle, jar)
-		expect((await sendStack(oracle.url, buildEchoRequest(first), jar)).status).toBe(200)
-	})
+	describe('invariant 7: security headers sit on redirects and on errors', () => {
+		it('carries every declared security header on bare GET /page (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, { path: '/page' })
+			expect(SECURITY_HEADERS.filter((name) => !reply.headers.has(name))).toEqual([])
+		})
 
-	it('a token another session minted does not pass in this session (control)', async () => {
-		const other = await openSession(oracle, createCookieJar())
-		const jar = createCookieJar()
-		await openSession(oracle, jar)
-		expect((await sendStack(oracle.url, buildEchoRequest(other), jar)).status).toBe(403)
-	})
-
-	it('a token passes after the page loads a static file', async () => {
-		const jar = createCookieJar()
-		const token = await openSession(oracle, jar)
-		await sendStack(oracle.url, { path: '/static/index.html' }, jar)
-		expect((await sendStack(oracle.url, buildEchoRequest(token), jar)).status).toBe(200)
-	})
-
-	// With no session the CSRF battery runs on its own nonce, so each page load mints a token
-	// apart from the last; the battery's nonce is the session these tokens belong to.
-	it('with no session, the newest token passes (control)', async () => {
-		const jar = createCookieJar()
-		await openSession(stacks.anonymous, jar)
-		const token = await openSession(stacks.anonymous, jar)
-		expect((await sendStack(stacks.anonymous.url, buildEchoRequest(token), jar)).status).toBe(200)
-	})
-
-	it('with no session, the first tab token passes after a second tab opens', async () => {
-		const jar = createCookieJar()
-		const first = await openSession(stacks.anonymous, jar)
-		await openSession(stacks.anonymous, jar)
-		expect((await sendStack(stacks.anonymous.url, buildEchoRequest(first), jar)).status).toBe(200)
-	})
-
-	it('with no session, a token passes after the page loads a static file', async () => {
-		const jar = createCookieJar()
-		const token = await openSession(stacks.anonymous, jar)
-		await sendStack(stacks.anonymous.url, { path: '/static/index.html' }, jar)
-		expect((await sendStack(stacks.anonymous.url, buildEchoRequest(token), jar)).status).toBe(200)
-	})
-})
-
-describe('invariant 7: security headers sit on redirects and on errors', () => {
-	it('the bare GET /page route carries every declared security header (control)', async () => {
-		const reply = await sendStack(oracle.url, { path: '/page' })
-		expect(SECURITY_HEADERS.filter((name) => !reply.headers.has(name))).toEqual([])
-	})
-
-	for (const cell of HEADER_CELLS)
-		it(`${cell.title}`, async () => {
+		it.for(HEADER_CELLS)('carries expected security headers for $title', async (cell) => {
+			const oracle = requireValue(suite.value).orders.oracle
 			const { observed, expected } = await readSecurityCell(oracle, cell)
 			expect(observed).toEqual(expected)
 		})
 
-	it('the bare GET /page route carries every declared security header in the canonical order (control)', async () => {
-		const reply = await sendStack(stacks.orders.canonical.url, { path: '/page' })
-		expect(SECURITY_HEADERS.filter((name) => !reply.headers.has(name))).toEqual([])
+		it('carries every declared security header in canonical order on bare GET /page (control)', async () => {
+			const stacks = requireValue(suite.value)
+			const reply = await sendStack(stacks.orders.canonical.url, { path: '/page' })
+			expect(SECURITY_HEADERS.filter((name) => !reply.headers.has(name))).toEqual([])
+		})
+
+		it.for(CANONICAL_HEADER_CELLS)(
+			'carries canonical security headers for $title',
+			async (cell) => {
+				const stacks = requireValue(suite.value)
+				const { observed, expected } = await readSecurityCell(stacks.orders.canonical, cell)
+				expect(observed).toEqual(expected)
+			},
+		)
 	})
 
-	for (const cell of CANONICAL_HEADER_CELLS)
-		it(`${cell.title}`, async () => {
-			const { observed, expected } = await readSecurityCell(stacks.orders.canonical, cell)
-			expect(observed).toEqual(expected)
+	describe('invariant 8: no 206 is content-coded', () => {
+		it('gzip-codes a full GET /static/large.txt when the client accepts gzip (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, {
+				path: '/static/large.txt',
+				headers: { 'accept-encoding': 'gzip' },
+			})
+			expect({ status: reply.status, coding: reply.headers.get('content-encoding') }).toEqual({
+				status: 200,
+				coding: 'gzip',
+			})
 		})
-})
 
-describe('invariant 8: no 206 is content-coded', () => {
-	it('a full GET /static/large.txt is gzip-coded for a client that accepts gzip (control)', async () => {
-		const reply = await sendStack(oracle.url, {
-			path: '/static/large.txt',
-			headers: { 'accept-encoding': 'gzip' },
+		it('serves an uncoded 206 for ranged GET /static/large.txt when accepting identity (control)', async () => {
+			const oracle = requireValue(suite.value).orders.oracle
+			const reply = await sendStack(oracle.url, {
+				path: '/static/large.txt',
+				headers: { range: STACK_RANGE, 'accept-encoding': 'identity' },
+			})
+			expect({ status: reply.status, coding: reply.headers.get('content-encoding') }).toEqual({
+				status: 206,
+				coding: null,
+			})
 		})
-		expect({ status: reply.status, coding: reply.headers.get('content-encoding') }).toEqual({
-			status: 200,
-			coding: 'gzip',
-		})
-	})
 
-	it('a ranged GET /static/large.txt for a client that accepts identity is a 206 (control)', async () => {
-		const reply = await sendStack(oracle.url, {
-			path: '/static/large.txt',
-			headers: { range: STACK_RANGE, 'accept-encoding': 'identity' },
-		})
-		expect({ status: reply.status, coding: reply.headers.get('content-encoding') }).toEqual({
-			status: 206,
-			coding: null,
-		})
-	})
-
-	for (const cell of RANGE_CELLS)
-		it(`${cell.title}`, async () => {
+		it.for(RANGE_CELLS)('serves an uncoded 206 for $title', async (cell) => {
+			const stacks = requireValue(suite.value)
 			expect(await readRangeCell(stacks, cell)).toEqual({ status: 206, coding: null })
 		})
-})
-
-describe('invariant 9: a cookie-less request that writes nothing leaves the store unchanged', () => {
-	it('a flood of cookie-less writing requests evicts a written session (control)', async () => {
-		expect(await readFlood(stacks.capacity, '/mark')).toBe('none')
 	})
 
-	it('a flood of cookie-less GET /page requests keeps a written session', async () => {
-		expect(await readFlood(stacks.capacity, '/page')).toBe('lamp')
-	})
-})
+	describe('invariant 9: a cookie-less request that writes nothing leaves the store unchanged', () => {
+		it('evicts a written session during a flood of cookie-less writing requests (control)', async () => {
+			const stacks = requireValue(suite.value)
+			expect(await readFlood(stacks.capacity, '/mark')).toBe('none')
+		})
 
-describe('invariant 10: the body is byte-equal in every order the guide permits', () => {
-	for (const arrangement of STACK_VARIANTS)
-		for (const cell of BODY_CELLS)
-			it(`${cell.title}, the ${arrangement} order against the oracle order`, async () => {
+		it('keeps a written session during a flood of cookie-less GET /page requests', async () => {
+			const stacks = requireValue(suite.value)
+			expect(await readFlood(stacks.capacity, '/page')).toBe('lamp')
+		})
+	})
+
+	describe('invariant 10: the body is byte-equal in every order the guide permits', () => {
+		const bodyMatrix = STACK_VARIANTS.flatMap((arrangement) =>
+			BODY_CELLS.map((cell) => ({ arrangement, cell, title: `${cell.title}, ${arrangement}` })),
+		)
+
+		it.for(bodyMatrix)(
+			'matches the oracle body bytes for $title',
+			async ({ arrangement, cell }) => {
+				const stacks = requireValue(suite.value)
 				const { variant, reference } = await readBodies(stacks, arrangement, cell)
 				expect(variant).toEqual(reference)
-			})
-})
+			},
+		)
+	})
 
-describe('invariant 11: a 304 carries the ETag and Vary the 200 to the same request carried', () => {
-	for (const [engine, set] of [
-		['createCompression', stacks.orders],
-		['createNodeCompression', stacks.nodes],
-	] as const)
-		for (const [arrangement, stack] of Object.entries(set))
-			for (const cell of REVALIDATION_CELLS)
-				it(`${cell.title}, ${engine}, the ${arrangement} order`, async () => {
-					const { observed, expected } = await readRevalidation(stack, cell)
-					expect(observed).toEqual(expected)
-				})
+	describe('invariant 11: a 304 carries the ETag and Vary the 200 to the same request carried', () => {
+		const revalidationMatrix = COMPRESSION_ENGINES.flatMap(([engine, key]) =>
+			STACK_ARRANGEMENTS.flatMap((arrangement) =>
+				REVALIDATION_CELLS.map((cell) => ({
+					engine,
+					key,
+					arrangement,
+					cell,
+					title: `${cell.title}, ${engine}, ${arrangement}`,
+				})),
+			),
+		)
+
+		it.for(revalidationMatrix)(
+			'matches 200 ETag and Vary on 304 for $title',
+			async ({ key, arrangement, cell }) => {
+				const stacks = requireValue(suite.value)
+				const { observed, expected } = await readRevalidation(stacks[key][arrangement], cell)
+				expect(observed).toEqual(expected)
+			},
+		)
+	})
 })

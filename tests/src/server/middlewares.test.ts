@@ -386,7 +386,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('HEAD carries headers with no body', async () => {
+	it('carries headers with no body on HEAD requests', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -457,7 +457,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('traversal requests never escape root — 404-or-next, no leaked content', async () => {
+	it('never escapes root on traversal requests, returning 404 or falling through with no leaked content', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -483,7 +483,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('reserved-device path 404s (falls to next) while a console.js-like file serves', async () => {
+	it('falls through with 404 on a reserved-device path while serving a console.js-like file', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -511,7 +511,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('ignored extensionless dotfile falls through to next() rather than being served the SPA shell', async () => {
+	it('falls through to next() for an ignored extensionless dotfile instead of serving the SPA shell', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({
@@ -533,7 +533,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('index + SPA fallback matrix, including exclude', async () => {
+	it('resolves index and SPA fallback paths including exclusions', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path, fallback: { exclude: '/api' } })
@@ -576,7 +576,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it("SPA fallback answers through the shell handle's own fstat headers on GET, HEAD, and revalidation", async () => {
+	it("answers GET, HEAD, and revalidation through the SPA shell handle's own fstat headers", async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({
@@ -655,7 +655,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('SPA fallback serves the configured index even when dotfiles deny that same path directly', async () => {
+	it('serves the configured index via SPA fallback even when dotfiles deny that path directly', async () => {
 		const scratch = createScratch({
 			prefix: 'middleware-dotshell-',
 			files: {
@@ -696,7 +696,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('SPA fallback Accept gate: a non-HTML Accept header falls through to next() instead of the shell', async () => {
+	it('falls through to next() for a non-HTML Accept header under the SPA fallback Accept gate', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path, fallback: true })
@@ -716,7 +716,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('If-None-Match returns 304', async () => {
+	it('returns 304 on matching If-None-Match', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -744,7 +744,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('a non-matching If-None-Match returns 200 with the full body', async () => {
+	it('returns 200 with the full body for a non-matching If-None-Match', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -763,7 +763,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('etag:false omits the ETag header entirely', async () => {
+	it('omits the ETag header entirely when etag is false', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path, etag: false })
@@ -781,7 +781,7 @@ describe('createStatic', () => {
 	})
 
 	it.runIf(process.platform !== 'win32')(
-		'symlink escape: an in-root symlink to an OUTSIDE target falls through to next(); an in-root symlink to an in-root target still serves 200',
+		'falls through to next() for an out-of-root symlink while serving an in-root symlink target with 200',
 		async () => {
 			const symlinkFixture = buildSymlinkFixture()
 			try {
@@ -814,7 +814,7 @@ describe('createStatic', () => {
 	)
 
 	it.runIf(process.platform !== 'win32')(
-		'directory-index symlink escape: a directory whose index.html symlinks OUTSIDE root is a miss, not served',
+		'treats a directory whose index.html symlinks outside root as a miss without serving it',
 		async () => {
 			const fixture = buildDirectoryIndexFixture()
 			try {
@@ -838,7 +838,7 @@ describe('createStatic', () => {
 	)
 
 	it.runIf(process.platform !== 'win32')(
-		'SPA-shell control: the root index.html (no symlink escape) still serves normally through the fallback',
+		'serves the root index.html normally through SPA fallback when no symlink escapes',
 		async () => {
 			const scratch = createScratch({
 				prefix: 'middleware-spashell-root-',
@@ -860,7 +860,7 @@ describe('createStatic', () => {
 		},
 	)
 
-	it('Range: single request returns 206 with the exact byte slice', async () => {
+	it('returns 206 with the exact byte slice for a single range request', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -882,7 +882,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('Range: suffix and open ranges', async () => {
+	it('serves suffix and open byte ranges cleanly', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -914,7 +914,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('Range: unsatisfiable returns 416', async () => {
+	it('returns 416 for an unsatisfiable byte range', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -933,7 +933,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('Range: multi-range and malformed refused — served full 200', async () => {
+	it('refuses multi-range and malformed ranges and serves the full 200 response', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -963,7 +963,7 @@ describe('createStatic', () => {
 		}
 	})
 
-	it('If-Range: a Range under any If-Range validator serves the full 200', async () => {
+	it('serves the full 200 for a Range request carrying any If-Range validator', async () => {
 		const fixture = buildStaticFixture()
 		try {
 			const handler = createStatic({ root: fixture.scratch.path })
@@ -1056,7 +1056,7 @@ describe('createStatic', () => {
 // ── createMultipart ──────────────────────────────────────────────────────────
 
 describe('createMultipart', () => {
-	it('happy path — files and fields staged under random names, not client filenames', async () => {
+	it('stages files and fields under random names rather than client filenames', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const handler = createMultipart<MultipartState>({ directory: directory.path })
@@ -1109,7 +1109,7 @@ describe('createMultipart', () => {
 		}
 	})
 
-	it('every limit trips as a 413 HTTPError, with temp files GONE', async () => {
+	it('trips every configured limit with a 413 HTTPError and removes temporary files', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const handler = createMultipart<MultipartState>({
@@ -1129,7 +1129,7 @@ describe('createMultipart', () => {
 		}
 	})
 
-	it('declared-vs-sniffed mismatch is a 415, including a signature-less type on the list', async () => {
+	it('rejects a declared-vs-sniffed mismatch with 415 including signature-less types', async () => {
 		const handler = createMultipart<MultipartState>({ allowed: ['image/png'] })
 		const mismatchRequest = buildMultipartRequest([
 			{
@@ -1163,7 +1163,7 @@ describe('createMultipart', () => {
 		).rejects.toSatisfy((error: unknown) => error instanceof HTTPError && error.status === 415)
 	})
 
-	it('an empty allowed list rejects everything', async () => {
+	it('rejects everything when the allowed list is empty', async () => {
 		const handler = createMultipart<MultipartState>({ allowed: [] })
 		const request = buildMultipartRequest([
 			{
@@ -1179,7 +1179,7 @@ describe('createMultipart', () => {
 		).rejects.toSatisfy((error: unknown) => error instanceof HTTPError && error.status === 415)
 	})
 
-	it('__proto__-named file part is skipped, never keyed, and does not crash the handler', async () => {
+	it('skips a __proto__-named file part without keying it or crashing the handler', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const handler = createMultipart<MultipartState>({ directory: directory.path })
@@ -1209,7 +1209,7 @@ describe('createMultipart', () => {
 		}
 	})
 
-	it('__proto__ field is skipped', async () => {
+	it('skips a __proto__ field cleanly', async () => {
 		const handler = createMultipart<MultipartState>()
 		const request = buildMultipartRequest([{ kind: 'field', name: '__proto__', value: 'polluted' }])
 		const state: MultipartState = {}
@@ -1219,7 +1219,7 @@ describe('createMultipart', () => {
 		)
 	})
 
-	it('a non-multipart request passes through untouched', async () => {
+	it('passes a non-multipart request through untouched', async () => {
 		const handler = createMultipart<MultipartState>()
 		const request = new Request('http://test.local/x', {
 			method: 'POST',
@@ -1236,7 +1236,7 @@ describe('createMultipart', () => {
 		expect(state.multipart).toBeUndefined()
 	})
 
-	it('a downstream throw unlinks every still-staged temp file, but a MOVED file survives', async () => {
+	it('unlinks staged temporary files on downstream throw while keeping moved files', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const handler = createMultipart<MultipartState>({ directory: directory.path })
@@ -1375,7 +1375,7 @@ describe('createNodeCompression (node face)', () => {
 		expect(decoded).toBe(body)
 	})
 
-	it('br is honestly exercised only if the runtime negotiates it — this node face guarantees only gzip/deflate', async () => {
+	it('exercises brotli only when negotiated by the runtime while guaranteeing gzip and deflate', async () => {
 		// The node face's `Encoding` union (peer-typed) is `'gzip' | 'deflate' |
 		// 'identity'` — no `'br'` — so this battery never negotiates brotli
 		// regardless of what the client sends. Documented, not silently skipped.
@@ -1469,61 +1469,66 @@ describe('createNodeCompression (node face)', () => {
 		expect(revalidated.status).toBe(304)
 	})
 
-	for (const [name, engine] of [
-		['createNodeCompression', createNodeCompression<Record<string, never>>({ threshold: 100 })],
-		['createCompression', createCompression<Record<string, never>>({ threshold: 100 })],
-	] as const)
-		it(`${name}: a 304 from createETag({ weak: false }) inside it carries the ETag and Vary of the 200 to the same request`, async () => {
-			const cases = [
-				{ coding: 'gzip', body: 'x'.repeat(5000), headers: { 'content-type': 'text/plain' } },
-				{ coding: 'gzip', body: 'short', headers: { 'content-type': 'text/plain' } },
-				{ coding: 'identity', body: 'x'.repeat(5000), headers: { 'content-type': 'text/plain' } },
-				{
-					coding: 'gzip',
-					body: 'x'.repeat(5000),
-					headers: { 'content-type': 'text/plain', 'cache-control': 'no-transform' },
-				},
-			]
-			const readings = await Promise.all(
-				cases.map(async (item) => {
-					const first = buildTestRequest('/', { headers: { 'accept-encoding': item.coding } })
-					const full = await runChain(
-						[engine, createETag<Record<string, never>>({ weak: false })],
-						async () => new Response(item.body, { headers: item.headers }),
-						first,
-						createTestContext(first, {}),
-					)
-					await full.arrayBuffer()
-					const again = buildTestRequest('/', {
-						headers: {
-							'accept-encoding': item.coding,
-							'if-none-match': full.headers.get('etag') ?? '',
-						},
-					})
-					const revalidated = await runChain(
-						[engine, createETag<Record<string, never>>({ weak: false })],
-						async () => new Response(item.body, { headers: item.headers }),
-						again,
-						createTestContext(again, {}),
-					)
-					return {
-						observed: {
-							status: revalidated.status,
-							etag: revalidated.headers.get('etag'),
-							vary: revalidated.headers.get('vary'),
-						},
-						expected: {
-							status: 304,
-							etag: full.headers.get('etag'),
-							vary: full.headers.get('vary'),
-						},
-					}
-				}),
-			)
-			expect(readings.map((reading) => reading.observed)).toEqual(
-				readings.map((reading) => reading.expected),
-			)
-		})
+	it.for([
+		{
+			name: 'createNodeCompression',
+			engine: createNodeCompression<Record<string, never>>({ threshold: 100 }),
+		},
+		{
+			name: 'createCompression',
+			engine: createCompression<Record<string, never>>({ threshold: 100 }),
+		},
+	])('carries the ETag and Vary of the 200 on 304 for $name', async ({ engine }) => {
+		const cases = [
+			{ coding: 'gzip', body: 'x'.repeat(5000), headers: { 'content-type': 'text/plain' } },
+			{ coding: 'gzip', body: 'short', headers: { 'content-type': 'text/plain' } },
+			{ coding: 'identity', body: 'x'.repeat(5000), headers: { 'content-type': 'text/plain' } },
+			{
+				coding: 'gzip',
+				body: 'x'.repeat(5000),
+				headers: { 'content-type': 'text/plain', 'cache-control': 'no-transform' },
+			},
+		]
+		const readings = await Promise.all(
+			cases.map(async (item) => {
+				const first = buildTestRequest('/', { headers: { 'accept-encoding': item.coding } })
+				const full = await runChain(
+					[engine, createETag<Record<string, never>>({ weak: false })],
+					async () => new Response(item.body, { headers: item.headers }),
+					first,
+					createTestContext(first, {}),
+				)
+				await full.arrayBuffer()
+				const again = buildTestRequest('/', {
+					headers: {
+						'accept-encoding': item.coding,
+						'if-none-match': full.headers.get('etag') ?? '',
+					},
+				})
+				const revalidated = await runChain(
+					[engine, createETag<Record<string, never>>({ weak: false })],
+					async () => new Response(item.body, { headers: item.headers }),
+					again,
+					createTestContext(again, {}),
+				)
+				return {
+					observed: {
+						status: revalidated.status,
+						etag: revalidated.headers.get('etag'),
+						vary: revalidated.headers.get('vary'),
+					},
+					expected: {
+						status: 304,
+						etag: full.headers.get('etag'),
+						vary: full.headers.get('vary'),
+					},
+				}
+			}),
+		)
+		expect(readings.map((reading) => reading.observed)).toEqual(
+			readings.map((reading) => reading.expected),
+		)
+	})
 
 	it('weakens a strong tag a handler answers with its own 304, in both compression batteries', async () => {
 		const request = buildTestRequest('/', { headers: { 'accept-encoding': 'gzip' } })
@@ -1564,7 +1569,7 @@ describe('createNodeCompression (node face)', () => {
 // ── The capstone — a real socket + Dispatcher + the canonical onion ────────
 
 describe('capstone: real socket + Dispatcher + canonical onion', () => {
-	it('one authenticated JSON round-trip fingerprints every layer on the wire, plus a 429 and a CSRF 403', async () => {
+	it('fingerprints every layer on an authenticated JSON round-trip plus 429 and CSRF 403', async () => {
 		const signer = createSigner('capstone-secret')
 		const bearerToken = await signToken('capstone-user', { signer })
 		const telemetryEntries: Array<{
@@ -1681,7 +1686,7 @@ describe('capstone: real socket + Dispatcher + canonical onion', () => {
 		}
 	})
 
-	it('a limiter behind a bearer that stashes an object credential keys by client address', async () => {
+	it('keys by client address when mounted behind a bearer stashing an object credential', async () => {
 		type Principal = { readonly subject: string }
 		type PrincipalState = BearerState<Principal> & ClientState
 		const keys = createRecorder<[string]>()
@@ -1747,7 +1752,7 @@ describe('createBoundary', () => {
 		expect(response.status).toBe(413)
 	})
 
-	it('with expose false (default), a generic throw never leaks its message', async () => {
+	it('never leaks the generic throw message when expose is false by default', async () => {
 		const boundary = createBoundary()
 		const context = createTestContext(buildTestRequest('/'), {})
 		const response = await boundary(buildTestRequest('/'), context, async () => {
@@ -1757,7 +1762,7 @@ describe('createBoundary', () => {
 		expect(await response.text()).not.toContain('secret internal detail')
 	})
 
-	it('with expose true, a generic throw surfaces its message', async () => {
+	it('surfaces the generic throw message when expose is true', async () => {
 		const boundary = createBoundary({ expose: true })
 		const context = createTestContext(buildTestRequest('/'), {})
 		const response = await boundary(buildTestRequest('/'), context, async () => {
@@ -1766,7 +1771,7 @@ describe('createBoundary', () => {
 		expect(await response.text()).toBe('visible detail')
 	})
 
-	it('a report sink is invoked with the caught error, and its own throw is swallowed', async () => {
+	it('invokes the report sink with the caught error and swallows errors thrown by the sink', async () => {
 		const seen: unknown[] = []
 		const boundary = createBoundary({
 			report: (error) => {
@@ -1853,7 +1858,7 @@ describe('createTelemetry', () => {
 		expect(entries[0]?.status).toBe(418)
 	})
 
-	it('a broken record sink is swallowed and never fails the response', async () => {
+	it('swallows a broken record sink without failing the response', async () => {
 		const telemetry = createTelemetry({
 			record: () => {
 				throw new Error('sink broken')
@@ -2054,7 +2059,7 @@ describe('createSecurity', () => {
 		expect(response.headers.has('strict-transport-security')).toBe(false)
 	})
 
-	it('csp option replaces the default wholesale', async () => {
+	it('replaces the default Content-Security-Policy wholesale when csp option is set', async () => {
 		const security = createSecurity<{ identifier?: string }>({ csp: "default-src 'none'" })
 		const context = createTestContext(buildTestRequest('/'), {})
 		const response = await runChain(
@@ -2066,7 +2071,7 @@ describe('createSecurity', () => {
 		expect(response.headers.get('content-security-policy')).toBe("default-src 'none'")
 	})
 
-	it('csp: false omits the header entirely', async () => {
+	it('omits the Content-Security-Policy header entirely when csp is false', async () => {
 		const security = createSecurity<{ identifier?: string }>({ csp: false })
 		const context = createTestContext(buildTestRequest('/'), {})
 		const response = await runChain(
@@ -2092,7 +2097,7 @@ describe('createSecurity', () => {
 		expect(response.headers.get('x-request-id')).toBe(state.identifier)
 	})
 
-	it('trust-echo matrix: with trust true, a valid incoming request id is echoed', async () => {
+	it('echoes a valid incoming request id when trust is true', async () => {
 		const security = createSecurity<{ identifier?: string }>({ identifier: { trust: true } })
 		const state: { identifier?: string } = {}
 		const request = buildTestRequest('/', { headers: { 'x-request-id': 'req_abc-123' } })
@@ -2102,7 +2107,7 @@ describe('createSecurity', () => {
 		expect(response.headers.get('x-request-id')).toBe('req_abc-123')
 	})
 
-	it('trust-echo matrix: a hostile incoming id (fails isValidRequestId) is regenerated, not echoed', async () => {
+	it('regenerates an invalid incoming id failing isValidRequestId rather than echoing it', async () => {
 		const security = createSecurity<{ identifier?: string }>({ identifier: { trust: true } })
 		const state: { identifier?: string } = {}
 		const request = buildTestRequest('/', {
@@ -2113,7 +2118,7 @@ describe('createSecurity', () => {
 		expect(state.identifier).not.toBe('bad header with spaces!')
 	})
 
-	it('trust-echo matrix: with trust false (default), an incoming id is always replaced by a fresh mint', async () => {
+	it('replaces any incoming id with a fresh mint when trust is false by default', async () => {
 		const security = createSecurity<{ identifier?: string }>()
 		const state: { identifier?: string } = {}
 		const request = buildTestRequest('/', { headers: { 'x-request-id': 'req_abc-123' } })
@@ -2122,7 +2127,7 @@ describe('createSecurity', () => {
 		expect(state.identifier).not.toBe('req_abc-123')
 	})
 
-	it('identifier: false disables minting entirely', async () => {
+	it('disables request id minting entirely when identifier is false', async () => {
 		const security = createSecurity<{ identifier?: string }>({ identifier: false })
 		const state: { identifier?: string } = {}
 		const context = createTestContext(buildTestRequest('/'), state)
@@ -2153,7 +2158,7 @@ describe('createSecurity', () => {
 // ── createCORS ────────────────────────────────────────────────────────────
 
 describe('createCORS', () => {
-	it('wildcard origin sets Access-Control-Allow-Origin: * with no Vary', async () => {
+	it('sets Access-Control-Allow-Origin to * without Vary for wildcard origin', async () => {
 		const cors = createCORS()
 		const request = buildTestRequest('/', { headers: { origin: 'https://app.example' } })
 		const context = createTestContext(request, {})
@@ -2162,7 +2167,7 @@ describe('createCORS', () => {
 		expect(response.headers.has('vary')).toBe(false)
 	})
 
-	it('list origin reflects a matching request Origin and merges Vary: Origin', async () => {
+	it('reflects a matching request Origin and merges Vary Origin in list origin mode', async () => {
 		const cors = createCORS({ origin: ['https://app.example'] })
 		const request = buildTestRequest('/', { headers: { origin: 'https://app.example' } })
 		const context = createTestContext(request, {})
@@ -2171,7 +2176,7 @@ describe('createCORS', () => {
 		expect(response.headers.get('vary')).toBe('Origin')
 	})
 
-	it('list origin merges Vary: Origin onto a response to a disallowed origin and to no Origin, with no allow-origin', async () => {
+	it('merges Vary Origin onto disallowed or missing Origin responses without allow-origin', async () => {
 		const cors = createCORS({ origin: ['https://app.example'] })
 		const foreign = buildTestRequest('/', { headers: { origin: 'https://other.example' } })
 		const absent = buildTestRequest('/')
@@ -2196,7 +2201,7 @@ describe('createCORS', () => {
 		])
 	})
 
-	it('list origin answers a preflight from the allowed origin with Vary: Origin and the CORS headers', async () => {
+	it('answers a preflight from an allowed origin with Vary Origin and CORS headers', async () => {
 		const cors = createCORS({ origin: ['https://app.example'] })
 		const request = buildTestRequest('/', {
 			method: 'OPTIONS',
@@ -2215,7 +2220,7 @@ describe('createCORS', () => {
 		expect(response.headers.has('access-control-allow-headers')).toBe(true)
 	})
 
-	it('list origin answers a preflight from a disallowed origin or with no Origin with 204, Vary: Origin, and no Access-Control header', async () => {
+	it('answers a disallowed or originless preflight with 204, Vary Origin, and no CORS headers', async () => {
 		const cors = createCORS({ origin: ['https://app.example'] })
 		const terminal = createRecordingTerminal()
 		const requests = [
@@ -2240,7 +2245,7 @@ describe('createCORS', () => {
 		expect(terminal.count).toBe(0)
 	})
 
-	it('the literal Origin: null is never reflected even when "null" is allow-listed', async () => {
+	it('never reflects literal Origin null even when listed in the allow-list', async () => {
 		const cors = createCORS({ origin: ['null'] })
 		const request = buildTestRequest('/', { headers: { origin: 'null' } })
 		const context = createTestContext(request, {})
@@ -2248,7 +2253,7 @@ describe('createCORS', () => {
 		expect(response.headers.has('access-control-allow-origin')).toBe(false)
 	})
 
-	it('preflight short-circuits with 204 and advertised methods/headers', async () => {
+	it('short-circuits preflight OPTIONS with 204 and advertised methods and headers', async () => {
 		const cors = createCORS({ methods: ['GET', 'POST'], headers: ['Content-Type'] })
 		const request = buildTestRequest('/', {
 			method: 'OPTIONS',
@@ -2263,7 +2268,7 @@ describe('createCORS', () => {
 		expect(terminal.count).toBe(0)
 	})
 
-	it('a non-preflight OPTIONS (no Access-Control-Request-Method) passes through to the terminal', async () => {
+	it('passes a non-preflight OPTIONS without Access-Control-Request-Method to the terminal', async () => {
 		const cors = createCORS()
 		const request = buildTestRequest('/', { method: 'OPTIONS' })
 		const context = createTestContext(request, {})
@@ -2272,7 +2277,7 @@ describe('createCORS', () => {
 		expect(terminal.count).toBe(1)
 	})
 
-	it('fixed-string origin mode: the configured origin is set verbatim, matching or not, with no Vary', async () => {
+	it('sets the configured fixed-string origin verbatim without Vary', async () => {
 		const cors = createCORS({ origin: 'https://static.example' })
 
 		const matching = buildTestRequest('/', { headers: { origin: 'https://static.example' } })
@@ -2304,7 +2309,7 @@ describe('createCORS', () => {
 // ── createDeadline ────────────────────────────────────────────────────────
 
 describe('createDeadline', () => {
-	it('a fast handler is unaffected and the timer is cleared', async () => {
+	it('clears the timer and leaves a fast handler unaffected', async () => {
 		const deadline = createDeadline<Record<string, never>>({ ms: 200 })
 		const context = createTestContext(buildTestRequest('/'), {})
 		const response = await runChain(
@@ -2316,7 +2321,7 @@ describe('createDeadline', () => {
 		expect(await response.text()).toBe(ECHO_MARKER)
 	})
 
-	it('a slow handler triggers the default 503 and the context aborts once with the deadline reason', async () => {
+	it('triggers default 503 on a slow handler and aborts context once with the deadline reason', async () => {
 		const deadline = createDeadline<Record<string, never>>({ ms: 20 })
 		const reasons: unknown[] = []
 		const context = createTestContext(
@@ -2334,7 +2339,7 @@ describe('createDeadline', () => {
 		expect(reasons[0]).toMatchObject({ name: 'AbortError' })
 	})
 
-	it('a fast handler never aborts the context', async () => {
+	it('never aborts the context for a fast handler', async () => {
 		const deadline = createDeadline<Record<string, never>>({ ms: 200 })
 		const reasons: unknown[] = []
 		const context = createTestContext(
@@ -2367,7 +2372,7 @@ describe('createDeadline', () => {
 		expect(() => createDeadline({ ms: -1 })).toThrow(ContractError)
 	})
 
-	it('a downstream throw arriving AFTER the deadline wins never escapes as an unhandled rejection', async () => {
+	it('suppresses unhandled rejections from downstream throws after the deadline wins', async () => {
 		const deadline = createDeadline<Record<string, never>>({ ms: 20 })
 		const context = createTestContext(buildTestRequest('/'), {})
 		// `handler` is a stable reference, so `off` removes the listener `on`
@@ -2399,7 +2404,7 @@ describe('the exchange seam through a real Server', () => {
 
 	const json = { 'content-type': 'application/json' }
 
-	it('F1: createDeadline then createBody answers a JSON POST 200 with the body', async () => {
+	it('answers 200 with the parsed body when `createDeadline` precedes `createBody`', async () => {
 		const fixture = await startExchange(running, [
 			createDeadline<ExchangeState>({ ms: 5_000 }),
 			createBody(),
@@ -2413,7 +2418,7 @@ describe('the exchange seam through a real Server', () => {
 		expect(await response.json()).toEqual({ body: { item: 'lamp' } })
 	})
 
-	it('F1: the same composition behind createBoundary answers 200 with the body', async () => {
+	it('answers 200 with the body when the deadline composition runs behind `createBoundary`', async () => {
 		const fixture = await startExchange(running, [
 			createBoundary<ExchangeState>({ expose: false }),
 			createDeadline<ExchangeState>({ ms: 5_000 }),
@@ -2428,7 +2433,7 @@ describe('the exchange seam through a real Server', () => {
 		expect(await response.json()).toEqual({ body: { item: 'lamp' } })
 	})
 
-	it('F1 expiry: a deadline that fires first answers its status and aborts the handler request with the deadline reason', async () => {
+	it('answers its status on expiry and aborts the handler request with the deadline reason', async () => {
 		const fixture = await startExchange(running, [
 			createDeadline<ExchangeState>({ ms: 20, status: 504 }),
 		])
@@ -2444,13 +2449,13 @@ describe('the exchange seam through a real Server', () => {
 		expect(signal?.reason).toMatchObject({ name: 'AbortError' })
 	})
 
-	it('F4: createForwarded resolves the client ip from the socket peer under state: () => ({})', async () => {
+	it('resolves the client ip from the socket peer via `createForwarded` under empty state', async () => {
 		const fixture = await startExchange(running, [createForwarded<ExchangeState>({ proxies: 1 })])
 		const response = await fetch(`${fixture.url}/client`)
 		expect(await response.text()).toBe('127.0.0.1')
 	})
 
-	it('F4: createSession and createCSRF omit Secure over the plain Server', async () => {
+	it('omits Secure over a plain Server in `createSession` and `createCSRF`', async () => {
 		const fixture = await startExchange(running, [
 			createSession<SessionInterface, ExchangeState>({
 				transport: createCookieTransport({ signer: TEST_SIGNER }),
@@ -2468,7 +2473,7 @@ describe('the exchange seam through a real Server', () => {
 		for (const cookie of cookies) expect(cookie).not.toContain('Secure')
 	})
 
-	it('every battery hands the terminal the Request the server built', async () => {
+	it('hands the terminal the server Request across every battery', async () => {
 		const fixture = buildStaticFixture()
 		const outer: Request[] = []
 		try {
@@ -2514,7 +2519,7 @@ describe('the exchange seam through a real Server', () => {
 // ── createForwarded ───────────────────────────────────────────────────────
 
 describe('createForwarded', () => {
-	it('with one proxy, resolves the hop that proxy appended', async () => {
+	it('resolves the hop appended by one proxy', async () => {
 		const forwarded = createForwarded<ClientState>({ proxies: 1 })
 		const request = buildTestRequest('/', {
 			headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.1' },
@@ -2527,7 +2532,7 @@ describe('createForwarded', () => {
 		expect(state.client?.ip).toBe('10.0.0.1')
 	})
 
-	it('with a trusted roster, walks left from a trusted socket peer to the first untrusted hop', async () => {
+	it('walks left from a trusted socket peer to the first untrusted hop', async () => {
 		const forwarded = createForwarded<ClientState>({ trusted: ['10.0.0.0/8'] })
 		const request = buildTestRequest('/', {
 			headers: { 'x-forwarded-for': '198.51.100.66, 203.0.113.7, 10.0.0.1' },
@@ -2540,7 +2545,7 @@ describe('createForwarded', () => {
 		expect(state.client?.ip).toBe('203.0.113.7')
 	})
 
-	it('with a trusted roster, resolves an untrusted socket peer that names a trusted hop', async () => {
+	it('resolves an untrusted socket peer even when naming a trusted hop', async () => {
 		const forwarded = createForwarded<ClientState>({ trusted: ['10.0.0.0/8'] })
 		const request = buildTestRequest('/', {
 			headers: { 'x-forwarded-for': '198.51.100.66, 10.0.0.1' },
@@ -2553,7 +2558,7 @@ describe('createForwarded', () => {
 		expect(state.client?.ip).toBe('192.0.2.55')
 	})
 
-	it('with an IPv4 roster, walks past a socket peer a dual-stack listener reports IPv4-mapped', async () => {
+	it('walks past an IPv4-mapped socket peer reported by a dual-stack listener', async () => {
 		const forwarded = createForwarded<ClientState>({ trusted: ['10.0.0.0/8'] })
 		const request = buildTestRequest('/', {
 			headers: { 'x-forwarded-for': '198.51.100.66, 203.0.113.9, 10.0.0.5' },
@@ -2587,7 +2592,7 @@ describe('createForwarded', () => {
 		expect(() => createForwarded({ proxies: -1 })).toThrow(ContractError)
 	})
 
-	it('with one proxy, never resolves a hop the client wrote ahead of the appended one', async () => {
+	it('never resolves a client-supplied hop ahead of the hop appended by one proxy', async () => {
 		const forwarded = createForwarded<ClientState>({ proxies: 1 })
 		const request = buildTestRequest('/', {
 			headers: { 'x-forwarded-for': '198.51.100.66, 203.0.113.7, 10.0.0.1' },
@@ -2600,7 +2605,7 @@ describe('createForwarded', () => {
 		expect(state.client?.ip).toBe('10.0.0.1')
 	})
 
-	it('with a proxies count longer than the header, resolves the socket peer', async () => {
+	it('resolves the socket peer when proxies count exceeds the header hops', async () => {
 		const forwarded = createForwarded<ClientState>({ proxies: 2 })
 		const request = buildTestRequest('/', { headers: { 'x-forwarded-for': '198.51.100.66' } })
 		const state: ClientState = {}
@@ -2681,7 +2686,7 @@ describe('createETag', () => {
 		expect([revalidated.status, revalidated.headers.get('content-length')]).toEqual([304, '5000'])
 	})
 
-	it('If-None-Match matching a single value returns 304 without a body', async () => {
+	it('returns 304 without a body when If-None-Match matches a single value', async () => {
 		const etag = createETag<Record<string, never>>()
 		const first = await runChain(
 			[etag],
@@ -2703,7 +2708,7 @@ describe('createETag', () => {
 		expect(await response.text()).toBe('')
 	})
 
-	it('the 304 response carries the ETag and the buffered body Content-Length', async () => {
+	it('carries ETag and buffered body Content-Length on the 304 response', async () => {
 		const etag = createETag<Record<string, never>>()
 		const first = await runChain(
 			[etag],
@@ -2726,7 +2731,7 @@ describe('createETag', () => {
 		expect(response.headers.get('content-length')).toBe('12')
 	})
 
-	it('If-None-Match with a list or * short-circuits with 304', async () => {
+	it('short-circuits with 304 when If-None-Match holds a list or *', async () => {
 		const etag = createETag<Record<string, never>>()
 		const first = await runChain(
 			[etag],
@@ -2756,7 +2761,7 @@ describe('createETag', () => {
 		expect(starResponse.status).toBe(304)
 	})
 
-	it('an existing ETag on the response is respected (skipped, not overwritten)', async () => {
+	it('respects an existing ETag on the response without overwriting it', async () => {
 		const etag = createETag<Record<string, never>>()
 		const request = buildTestRequest('/')
 		const context = createTestContext(request, {})
@@ -2769,7 +2774,7 @@ describe('createETag', () => {
 		expect(response.headers.get('etag')).toBe('"preset"')
 	})
 
-	it('a non-GET or non-200 response is left untouched', async () => {
+	it('leaves a non-GET or non-200 response untouched', async () => {
 		const etag = createETag<Record<string, never>>()
 		const postRequest = buildTestRequest('/', { method: 'POST' })
 		const postResponse = await runChain(
@@ -2794,7 +2799,7 @@ describe('createETag', () => {
 // ── createBearer ──────────────────────────────────────────────────────────
 
 describe('createBearer', () => {
-	it('a request with no Authorization header answers a 401 challenge and the handler never runs', async () => {
+	it('answers a 401 challenge when Authorization is missing without running handler', async () => {
 		const bearer = createBearer<BearerState>({
 			verify: () => 'user-1',
 			challenge: { realm: 'taverna' },
@@ -2809,7 +2814,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('a scheme that does not match answers the same missing-token challenge', async () => {
+	it('answers the missing-token challenge on a non-matching scheme', async () => {
 		const bearer = createBearer<BearerState>({
 			verify: () => 'user-1',
 			challenge: { realm: 'taverna' },
@@ -2823,7 +2828,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('a bare scheme, which Headers trims to a scheme mismatch, answers the missing-token challenge without calling verify', async () => {
+	it('answers the missing-token challenge on a bare scheme without calling verify', async () => {
 		const calls = createRecorder<[string, Request]>()
 		const bearer = createBearer<BearerState>({
 			verify: (token, request) => {
@@ -2842,7 +2847,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('an empty header under scheme: "" answers the missing-token challenge without calling verify', async () => {
+	it('answers the missing-token challenge on an empty header when scheme is empty without calling verify', async () => {
 		const calls = createRecorder<[string, Request]>()
 		const bearer = createBearer<BearerState>({
 			verify: (token, request) => {
@@ -2862,7 +2867,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('verify resolving undefined answers an invalid_token challenge and the handler never runs', async () => {
+	it('answers an invalid_token challenge when verify resolves undefined without running handler', async () => {
 		const bearer = createBearer<BearerState>({
 			verify: () => undefined,
 			challenge: { realm: 'taverna' },
@@ -2878,7 +2883,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('a verify that throws rejects with that same error and the handler never runs', async () => {
+	it('rethrows a synchronous throw from verify without running the handler', async () => {
 		const failure = new Error('verifier is down')
 		const bearer = createBearer<BearerState>({
 			verify: () => {
@@ -2891,7 +2896,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('a verify that rejects propagates that same error', async () => {
+	it('propagates a rejection from verify', async () => {
 		const failure = new Error('verifier rejected')
 		const bearer = createBearer<BearerState>({ verify: () => Promise.reject(failure) })
 		const next = createRecordingNext()
@@ -2900,7 +2905,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('an object credential is stashed on state.token and next runs exactly once', async () => {
+	it('stashes an object credential on state.token and calls next once', async () => {
 		const credential = { subject: 'user-1', scope: 'read' }
 		const bearer = createBearer<BearerState<typeof credential>, typeof credential>({
 			verify: () => credential,
@@ -2914,7 +2919,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(1)
 	})
 
-	it('verify receives the extracted token and the same Request object', async () => {
+	it('passes the extracted token and the same Request object to verify', async () => {
 		const calls = createRecorder<[string, Request]>()
 		const bearer = createBearer<BearerState>({
 			verify: (token, request) => {
@@ -2929,7 +2934,7 @@ describe('createBearer', () => {
 		expect(calls.calls[0]?.[1]).toBe(request)
 	})
 
-	it('a synchronous verify returning a credential admits the request', async () => {
+	it('admits the request when synchronous verify returns a credential', async () => {
 		const bearer = createBearer<BearerState>({ verify: (token) => `sync:${token}` })
 		const state: BearerState = {}
 		const request = buildTestRequest('/', { headers: { authorization: 'Bearer abc' } })
@@ -2943,7 +2948,7 @@ describe('createBearer', () => {
 		expect(state.token).toBe('sync:abc')
 	})
 
-	it('the HMAC arrangement: a valid token is stashed on state and the chain continues', async () => {
+	it('stashes a valid HMAC token on state and continues the chain', async () => {
 		const token = await signToken('user-1', { signer: TEST_SIGNER })
 		const bearer = createBearer<BearerState>({ verify: (value) => verifyToken(value, TEST_SIGNER) })
 		const state: BearerState = {}
@@ -2954,7 +2959,7 @@ describe('createBearer', () => {
 		expect(state.token).toBe('user-1')
 	})
 
-	it('the HMAC arrangement: a missing token answers a returned 401', async () => {
+	it('answers 401 when the HMAC token is missing', async () => {
 		const bearer = createBearer<BearerState>({ verify: (value) => verifyToken(value, TEST_SIGNER) })
 		const request = buildTestRequest('/')
 		const response = await bearer(
@@ -2966,7 +2971,7 @@ describe('createBearer', () => {
 		expect(await response.text()).toBe('missing token')
 	})
 
-	it('the HMAC arrangement: a tampered token answers a returned 401', async () => {
+	it('answers 401 when the HMAC token is tampered', async () => {
 		const token = await signToken('user-1', { signer: TEST_SIGNER })
 		const bearer = createBearer<BearerState>({ verify: (value) => verifyToken(value, TEST_SIGNER) })
 		const next = createRecordingNext()
@@ -2978,7 +2983,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('the HMAC arrangement: an expired token answers a returned 401', async () => {
+	it('answers 401 when the HMAC token is expired', async () => {
 		const token = await signToken('user-1', { signer: TEST_SIGNER, ttl: 1 })
 		await waitForDelay(20)
 		const bearer = createBearer<BearerState>({ verify: (value) => verifyToken(value, TEST_SIGNER) })
@@ -2990,7 +2995,7 @@ describe('createBearer', () => {
 		expect(next.count).toBe(0)
 	})
 
-	it('the HMAC arrangement: a token signed with an older secret verifies against a rotation list', async () => {
+	it('verifies a token signed with an older secret against a rotation list', async () => {
 		const oldToken = await signToken('user-1', { signer: createSigner('old-secret') })
 		const rotation = createSigner(['new-secret', 'old-secret'])
 		const bearer = createBearer<BearerState>({
@@ -3003,7 +3008,7 @@ describe('createBearer', () => {
 		expect(state.token).toBe('user-1')
 	})
 
-	it('the HMAC arrangement: the scheme prefix match is case-insensitive', async () => {
+	it('matches the HMAC scheme prefix case-insensitively', async () => {
 		const token = await signToken('user-1', { signer: TEST_SIGNER })
 		const bearer = createBearer<BearerState>({ verify: (value) => verifyToken(value, TEST_SIGNER) })
 		const state: BearerState = {}
@@ -3013,7 +3018,7 @@ describe('createBearer', () => {
 		expect(state.token).toBe('user-1')
 	})
 
-	it('the HMAC arrangement: scheme "" treats the whole header value as the raw token', async () => {
+	it('treats the whole header value as the raw HMAC token when scheme is empty', async () => {
 		const token = await signToken('user-1', { signer: TEST_SIGNER })
 		const bearer = createBearer<BearerState>({
 			verify: (value) => verifyToken(value, TEST_SIGNER),
@@ -3026,7 +3031,7 @@ describe('createBearer', () => {
 		expect(state.token).toBe('user-1')
 	})
 
-	it('scheme "" with no header answers a challenge naming Bearer', async () => {
+	it('answers a challenge naming Bearer when scheme is empty and header is missing', async () => {
 		const bearer = createBearer<BearerState>({ verify: () => 'user-1', scheme: '' })
 		const request = buildTestRequest('/')
 		const response = await bearer(
@@ -3037,7 +3042,7 @@ describe('createBearer', () => {
 		expect(response.headers.get('www-authenticate')).toBe('Bearer')
 	})
 
-	it('scheme "Token" answers a challenge naming Token', async () => {
+	it('answers a challenge naming Token when scheme is Token', async () => {
 		const bearer = createBearer<BearerState>({ verify: () => undefined, scheme: 'Token' })
 		const missing = buildTestRequest('/')
 		const invalid = buildTestRequest('/', { headers: { authorization: 'Token abc' } })
@@ -3047,7 +3052,7 @@ describe('createBearer', () => {
 		expect(second.headers.get('www-authenticate')).toBe('Token error="invalid_token"')
 	})
 
-	it('with no challenge given the missing response header is exactly Bearer', async () => {
+	it('answers exactly Bearer when no challenge is given and header is missing', async () => {
 		const bearer = createBearer<BearerState>({ verify: () => 'user-1' })
 		const request = buildTestRequest('/')
 		const response = await bearer(
@@ -3132,7 +3137,7 @@ describe('createLimiter', () => {
 		expect(retryAfter).toBeGreaterThanOrEqual(1)
 	})
 
-	it('lazily rolls the window once the clock passes resetAt', async () => {
+	it('rolls the window lazily once the clock passes resetAt', async () => {
 		const clock = createManualClock()
 		const limiter = createLimiter<BearerState & ClientState>({
 			max: 1,
@@ -3211,7 +3216,7 @@ describe('createLimiter', () => {
 		expect(second.status).toBe(429)
 	})
 
-	it('true LRU: eviction follows access recency, not insertion order', async () => {
+	it('evicts by access recency rather than insertion order under true LRU', async () => {
 		const clock = createManualClock()
 		const limiter = createLimiter<BearerState & ClientState>({
 			max: 1,
@@ -3369,7 +3374,7 @@ describe('createLimiter', () => {
 // ── createBody ────────────────────────────────────────────────────────────
 
 describe('createBody', () => {
-	it('eagerly reads the body before the handler runs', async () => {
+	it('reads the body eagerly before the handler runs', async () => {
 		const body = createBody<Record<string, never>>()
 		const request = buildTestRequest('/', {
 			method: 'POST',
@@ -3567,7 +3572,7 @@ describe('createSession', () => {
 		)
 	})
 
-	it('a flood of requests with no credential that write nothing keeps a written session in a full store', async () => {
+	it('keeps a written session in a full store across cookie-less read-only floods', async () => {
 		const transport = createTestTransport()
 		const memory = createMemorySessionStore<SessionInterface>({ capacity: 2 })
 		const session = createSession<SessionInterface, SessionState>({ transport, store: memory })
@@ -3592,7 +3597,7 @@ describe('createSession', () => {
 		expect((await memory.get(id, Date.now()))?.state.get('mark')).toBe('lamp')
 	})
 
-	it('regenerate() on a fresh session stores the successor and writes its credential', async () => {
+	it('stores the successor and writes its credential on regenerate() for a fresh session', async () => {
 		const transport = createTestTransport()
 		const memory = createMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store: memory })
@@ -3621,7 +3626,7 @@ describe('createSession', () => {
 		)
 	})
 
-	it('required: true renders 404 when no session resolves and mint declines', async () => {
+	it('renders 404 when required is true, no session resolves, and mint declines', async () => {
 		const transport = createTestTransport()
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
@@ -3635,7 +3640,7 @@ describe('createSession', () => {
 		})
 	})
 
-	it('regenerate() rotates the id, keeps the state, and the old id is dead', async () => {
+	it('rotates the id, keeps the state, and invalidates the old id on regenerate()', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
@@ -3649,8 +3654,9 @@ describe('createSession', () => {
 		expect(oldId).not.toBeNull()
 		const seeded = await store.get(oldId ?? '', Date.now())
 		expect(seeded).toBeDefined()
-		if (seeded !== undefined) seeded.set('k', 'v')
-		if (seeded !== undefined) await store.set(seeded, Date.now())
+		if (seeded === undefined) throw new Error('Expected seeded session')
+		seeded.set('k', 'v')
+		await store.set(seeded, Date.now())
 
 		const request = buildTestRequest('/', { headers: { 'x-test-session': oldId ?? '' } })
 		const state: SessionState = {}
@@ -3672,7 +3678,7 @@ describe('createSession', () => {
 		expect(oldStored).toBeUndefined()
 	})
 
-	it('destroy() clears the session from the store and the transport', async () => {
+	it('clears the session from the store and transport on destroy()', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
@@ -3730,7 +3736,7 @@ describe('createSession', () => {
 		expect(await store.get(id, Date.now())).toBeDefined()
 	})
 
-	it('the mint predicate is honored, including async', async () => {
+	it('honors synchronous and asynchronous mint predicates', async () => {
 		const transport = createTestTransport()
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
@@ -3748,7 +3754,7 @@ describe('createSession', () => {
 		expect(response.headers.has('x-test-session')).toBe(false)
 	})
 
-	it('idle ttl evicts a session through the manual clock and an injected store', async () => {
+	it('evicts a session on idle ttl through the manual clock and injected store', async () => {
 		const clock = createManualClock()
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>({ ttl: 1_000 })
@@ -3771,7 +3777,7 @@ describe('createSession', () => {
 		expect(state.session?.id).not.toBe(id)
 	})
 
-	it('absolute lifetime evicts a session even when continuously touched', async () => {
+	it('evicts a session on absolute lifetime even when continuously touched', async () => {
 		const clock = createManualClock()
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>({ lifetime: 1_000 })
@@ -3802,7 +3808,7 @@ describe('createSession', () => {
 		expect(state.session?.id).not.toBe(id)
 	})
 
-	it('created is preserved across a re-set of the same session', async () => {
+	it('preserves created timestamp across a re-set of the same session', async () => {
 		const store = createMemorySessionStore<SessionInterface>({ lifetime: 10_000 })
 		await store.set(buildSession('s1'), 0)
 		await store.set(buildSession('s1'), 5_000)
@@ -3812,7 +3818,7 @@ describe('createSession', () => {
 		expect(expired).toBeUndefined()
 	})
 
-	it('auto-Secure: the cookie transport carries Secure when connection.encrypted is true, omits it when false/absent', async () => {
+	it('sets Secure on the session cookie when encrypted is true and omits it when false or absent', async () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
 		const session = createSession<SessionInterface, SessionState>({ transport })
 
@@ -3876,7 +3882,7 @@ describe('createSession', () => {
 		expect(evicted).toContain(firstId)
 	})
 
-	it('destroy() after an earlier regenerate() wins — the session is not persisted', async () => {
+	it('ensures destroy() after regenerate() wins without persisting the session', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
@@ -3910,7 +3916,7 @@ describe('createSession', () => {
 // ── createCSRF ────────────────────────────────────────────────────────────
 
 describe('createCSRF', () => {
-	it('with no session, mints a token over its own nonce cookie: HttpOnly, SameSite=Lax, Path=/', async () => {
+	it('mints a CSRF token over its own HttpOnly SameSite=Lax nonce cookie when unauthenticated', async () => {
 		const { token, cookie, response } = await issueToken([
 			createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER }),
 		])
@@ -3942,7 +3948,7 @@ describe('createCSRF', () => {
 		expect(await TEST_SIGNER.sign(`${CSRF_LABEL}held-session${random}`)).toBe(signature)
 	})
 
-	it('with no session, a token passes in the header, a JSON field, and an urlencoded field', async () => {
+	it('accepts a nonce-bound CSRF token in header, JSON field, and urlencoded field', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const { token, cookie } = await issueToken([csrf])
 		const statuses = await Promise.all([
@@ -3989,7 +3995,7 @@ describe('createCSRF', () => {
 		expect(headerRequest.bodyUsed).toBe(false)
 	})
 
-	it('with no session, every page load keeps the nonce, so the first tab token passes after a second tab', async () => {
+	it('keeps the nonce across page loads so the first tab token stays valid after a second tab', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const first = await issueToken([csrf])
 		const second = await issueToken([csrf], { cookie: first.cookie })
@@ -4006,7 +4012,7 @@ describe('createCSRF', () => {
 		expect(statuses).toEqual([200, 200])
 	})
 
-	it('with no session, refuses a request with no nonce cookie, another nonce, or a malformed nonce', async () => {
+	it('refuses a request with no nonce cookie, another nonce, or a malformed nonce', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const { token, cookie } = await issueToken([csrf])
 		const other = await issueToken([csrf])
@@ -4054,7 +4060,7 @@ describe('createCSRF', () => {
 		expect(statuses).toEqual(tokens.map(() => 403))
 	})
 
-	it('with a held session, every token the session minted passes and no csrf cookie is written', async () => {
+	it('accepts every session-minted token without writing a csrf cookie when a session exists', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('held', 'lamp'), Date.now())
@@ -4077,7 +4083,7 @@ describe('createCSRF', () => {
 		expect(statuses).toEqual([200, 200])
 	})
 
-	it('with a held session, a token holds no form of the session id', async () => {
+	it('leaks no form of the session id in a session-bound CSRF token', async () => {
 		const id = crypto.randomUUID()
 		const tokens = await Promise.all(
 			Array.from({ length: 8 }, async () => {
@@ -4095,7 +4101,7 @@ describe('createCSRF', () => {
 		expect(tokens.filter((token) => token === '' || holdsValue(token, id))).toEqual([])
 	})
 
-	it('with a held session, refuses a token minted over a nonce, even beside that nonce cookie', async () => {
+	it('refuses a nonce-minted token when a session is held even beside that nonce cookie', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const { token, cookie } = await issueToken([csrf])
 		const request = buildTestRequest('/', {
@@ -4108,7 +4114,7 @@ describe('createCSRF', () => {
 		).rejects.toMatchObject({ status: 403 })
 	})
 
-	it('a fresh session the handler does not write leaves CSRF on its nonce, so the next request passes', async () => {
+	it('keeps CSRF bound to its nonce when a fresh session is untouched by the handler', async () => {
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({
 				transport: createTestTransport(),
@@ -4123,7 +4129,7 @@ describe('createCSRF', () => {
 		).toBe(200)
 	})
 
-	it('a CSRF token sent as the session cookie resumes no session, under one shared signer', async () => {
+	it('never resumes a session when a CSRF token is sent as the session cookie under shared signer', async () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
 		const store = createMemorySessionStore<SessionInterface>()
 		const chain = [
@@ -4146,7 +4152,7 @@ describe('createCSRF', () => {
 		expect(replay.state.session?.id).not.toBe(opened.session?.id)
 	})
 
-	it('mutating happy path: header submission matches the cookie and is accepted', async () => {
+	it('accepts a mutating request when header token matches the cookie', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const mintState: CSRFState & SessionState = {}
 		const mintResponse = await runChain(
@@ -4174,7 +4180,7 @@ describe('createCSRF', () => {
 		expect(response.status).toBe(200)
 	})
 
-	it('mutating happy path: field submission matches the cookie and is accepted', async () => {
+	it('accepts a mutating request when field token matches the cookie', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const mintState: CSRFState & SessionState = {}
 		const mintResponse = await runChain(
@@ -4203,7 +4209,7 @@ describe('createCSRF', () => {
 		expect(response.status).toBe(200)
 	})
 
-	it('a missing submitted token throws HTTPError 403', async () => {
+	it('throws HTTPError 403 when the submitted token is missing', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const request = buildTestRequest('/', { method: 'POST' })
 		const context = createTestContext(request, {})
@@ -4212,7 +4218,7 @@ describe('createCSRF', () => {
 		})
 	})
 
-	it('a mismatched submitted token throws HTTPError 403', async () => {
+	it('throws HTTPError 403 when the submitted token does not match', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const mintResponse = await runChain(
 			[csrf],
@@ -4232,7 +4238,7 @@ describe('createCSRF', () => {
 		})
 	})
 
-	it('SESSION-BOUND: a token minted under session A replayed under session B is rejected with 403; A-on-A is accepted', async () => {
+	it('rejects a session-A token replayed under session B with 403 while admitting A-on-A', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const sessionA: SessionInterface = buildSession('session-a')
 		const sessionB: SessionInterface = buildSession('session-b')
@@ -4297,7 +4303,7 @@ describe('createCSRF', () => {
 		expect(response.status).toBe(200)
 	})
 
-	it('auto-Secure: the double-submit cookie carries Secure when connection.encrypted is true, omits it when false', async () => {
+	it('sets Secure on the double-submit cookie when encrypted is true and omits it when false', async () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 
 		const secureResponse = await runChain(
@@ -4329,7 +4335,7 @@ describe('createCSRF', () => {
 // ── createCSRF across a session rotation ──────────────────────────────────
 
 describe('createCSRF session rotation', () => {
-	it('on rotation, state.csrf holds the arrived session token, and after the redirect the successor mints tokens that pass', async () => {
+	it('holds arrived session token on state.csrf on rotation and mints valid successor tokens', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived', 'lamp'), Date.now())
@@ -4373,7 +4379,7 @@ describe('createCSRF session rotation', () => {
 		expect(statuses).toEqual([200, 403, 403])
 	})
 
-	it('an unsafe request that passes stashes a token bound to the session it arrived with', async () => {
+	it('stashes a token bound to the arrived session on a passing unsafe request', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived'), Date.now())
@@ -4392,7 +4398,7 @@ describe('createCSRF session rotation', () => {
 		expect(await verifyCSRFToken(TEST_SIGNER, 'arrived', state.csrf ?? '')).toBe(true)
 	})
 
-	it('a handler that writes a fresh session starts it, and the nonce tokens issued before it stop', async () => {
+	it('starts session binding when a handler writes a fresh session and invalidates prior nonce tokens', async () => {
 		const transport = createTestTransport()
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport }),
@@ -4423,7 +4429,7 @@ describe('createCSRF session rotation', () => {
 		expect(statuses).toEqual([200, 403])
 	})
 
-	it('on destroy, state.csrf holds the arrived session token, no csrf cookie is written, and the next page falls back to a nonce', async () => {
+	it('holds arrived token on destroy without writing csrf cookie and falls back to nonce next', async () => {
 		const transport = createTestTransport()
 		const store = createMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived'), Date.now())
@@ -4463,7 +4469,7 @@ describe('createCSRF session rotation', () => {
 // ── Composition (the canonical onion, end-to-end) ─────────────────────────
 
 describe('composition', () => {
-	it('error body compressed: boundary sits INSIDE compression, so a rendered error body is still compressible', async () => {
+	it('compresses a rendered error body when boundary sits inside compression', async () => {
 		const boundary = createBoundary({ expose: true })
 		const compression = createCompression<Record<string, never>>({ threshold: 16 })
 		const request = buildTestRequest('/', { headers: { 'accept-encoding': 'gzip' } })
@@ -4479,7 +4485,7 @@ describe('composition', () => {
 		expect(response.headers.get('content-encoding')).toBe('gzip')
 	})
 
-	it('304 passes through compression with no body and no coding (no double body work)', async () => {
+	it('passes 304 through compression without body or content-encoding', async () => {
 		const etag = createETag<Record<string, never>>()
 		const compression = createCompression<Record<string, never>>({ threshold: 16 })
 		const first = await runChain(
@@ -4504,7 +4510,7 @@ describe('composition', () => {
 		expect(response.headers.has('content-encoding')).toBe(false)
 	})
 
-	it('ETag hash is stable when computed inner-of-compression (etag mounted inside compression)', async () => {
+	it('keeps ETag hash stable when etag is mounted inside compression', async () => {
 		const etag = createETag<Record<string, never>>()
 		const compression = createCompression<Record<string, never>>({ threshold: 16 })
 		const request = buildTestRequest('/')
@@ -4525,7 +4531,7 @@ describe('composition', () => {
 		expect(first.headers.get('etag')).toBe(second.headers.get('etag'))
 	})
 
-	it('preflight preempts the terminal in a full onion', async () => {
+	it('preempts the terminal on preflight in a full onion', async () => {
 		const cors = createCORS()
 		const boundary = createBoundary()
 		const terminal = createRecordingTerminal()
@@ -4543,7 +4549,7 @@ describe('composition', () => {
 		expect(terminal.count).toBe(0)
 	})
 
-	it('bearer -> limiter token-key idiom: the limiter keys off the bearer-stashed token', async () => {
+	it('keys rate limiter off the bearer-stashed token in bearer-to-limiter composition', async () => {
 		const clock = createManualClock()
 		const token = await signToken('user-1', { signer: TEST_SIGNER })
 		const bearer = createBearer<BearerState & ClientState>({
@@ -4563,7 +4569,7 @@ describe('composition', () => {
 		expect(second.status).toBe(429)
 	})
 
-	it('body -> csrf field read: csrf reads the field the body battery cached', async () => {
+	it('reads the body-cached field in body-to-csrf composition', async () => {
 		const body = createBody<BodyState & CSRFState & SessionState>()
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const mintState: CSRFState & SessionState = {}
@@ -4592,7 +4598,7 @@ describe('composition', () => {
 		expect(response.status).toBe(200)
 	})
 
-	it('the session and CSRF batteries reach the HMAC only through the one signer they share', async () => {
+	it('reaches the HMAC across session and CSRF batteries only through their shared signer', async () => {
 		const recording = createRecordingSigner(TEST_SIGNER)
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({
@@ -4625,7 +4631,7 @@ describe('composition', () => {
 		])
 	})
 
-	it('session -> csrf binding: the csrf battery binds to the session resolved upstream', async () => {
+	it('binds CSRF tokens to the session resolved upstream in session-to-csrf composition', async () => {
 		const transport = createTestTransport()
 		const session = createSession<SessionInterface, CSRFState & SessionState>({ transport })
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
@@ -4663,7 +4669,7 @@ describe('composition', () => {
 // ── createCookieTransport / createHeaderTransport (from factories.ts, exercised indirectly earlier in this file; direct smoke) ──
 
 describe('transports', () => {
-	it('createHeaderTransport reads/writes/clears the configured header', async () => {
+	it('reads, writes, and clears the configured header via `createHeaderTransport`', async () => {
 		const transport = createHeaderTransport({ header: 'x-session' })
 		const request = buildTestRequest('/', { headers: { 'x-session': 'abc' } })
 		expect(await transport.read(request)).toBe('abc')
@@ -4674,7 +4680,7 @@ describe('transports', () => {
 		expect(response.headers.has('x-session')).toBe(false)
 	})
 
-	it('createCookieTransport signs and reads back a session id through a real cookie round-trip', async () => {
+	it('signs and reads back a session id through a real cookie round-trip via `createCookieTransport`', async () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
 		const response = new Response()
 		await transport.write(response, 'session-id-1', false)

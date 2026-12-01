@@ -111,7 +111,7 @@ describe('DatabaseSessionStore idle (ttl) eviction', () => {
 		expect(await table.get('a')).toBeUndefined()
 	})
 
-	it('a live read touches seen, resetting the idle window', async () => {
+	it('touches seen on a live read, resetting the idle window', async () => {
 		const { store } = buildStore({ ttl: 1_000 })
 		await store.set(new Session('a'), 0)
 		expect(await store.get('a', 900)).not.toBeUndefined()

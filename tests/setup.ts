@@ -5,10 +5,12 @@ import type {
 	NextFunction,
 	SignerInterface,
 } from '@orkestrel/server'
+import type { MatrixCase, MatrixSubject, StateScenario } from '@orkestrel/test'
 import type { TableInterface } from '@orkestrel/database'
 import type {
 	CSRFState,
 	LimiterStoreInterface,
+	SessionControlInterface,
 	SessionInterface,
 	SessionLimits,
 	SessionRow,
@@ -16,6 +18,7 @@ import type {
 	SessionStoreInterface,
 	SessionTransportInterface,
 } from '@src/server'
+import type { SessionControl } from '@src/server'
 import {
 	ContentTooLargeError,
 	compose,
@@ -24,8 +27,10 @@ import {
 	readBody,
 } from '@orkestrel/server'
 import { createDatabase, createMemoryDriver } from '@orkestrel/database'
-import { createRecorder } from '@orkestrel/test'
+import { buildMatrixSubjects, createRecorder } from '@orkestrel/test'
 import {
+	createCORS,
+	createCSRF,
 	createDatabaseSessionStore,
 	createRestoredSession,
 	isSession,
@@ -33,6 +38,7 @@ import {
 	MemorySessionStore,
 	Session,
 	sessionColumns,
+	signCSRFToken,
 } from '@src/server'
 
 // ── Middleware test harness ──────────────────────────────────────────────────
@@ -889,4 +895,195 @@ export function createCountedStore(
 		},
 		delete: (id) => memory.delete(id),
 	}
+}
+
+/** Names every lifecycle state of `SessionControl`. */
+export type SessionControlState = 'active' | 'rotated' | 'destroyed'
+
+/** Names every event of `SessionControl`. */
+export type SessionControlEvent = 'regenerate' | 'destroy'
+
+/** Lists all `SessionControl` lifecycle states. */
+export const SESSION_CONTROL_STATES: readonly SessionControlState[] = Object.freeze([
+	'active',
+	'rotated',
+	'destroyed',
+])
+
+/** Lists all `SessionControl` lifecycle events. */
+export const SESSION_CONTROL_EVENTS: readonly SessionControlEvent[] = Object.freeze([
+	'regenerate',
+	'destroy',
+])
+
+/** Enumerates every `(from, event)` subject in the `SessionControl` matrix. */
+export const SESSION_CONTROL_SUBJECTS: readonly MatrixSubject[] = buildMatrixSubjects({
+	from: SESSION_CONTROL_STATES,
+	event: SESSION_CONTROL_EVENTS,
+})
+
+/** Reads the explicit lifecycle state of a `SessionControl` handle. */
+export function resolveSessionControlState(control: SessionControlInterface): SessionControlState {
+	if (control.destroyed) return 'destroyed'
+	return control.successor === undefined ? 'active' : 'rotated'
+}
+
+/** Builds live `StateScenario` proofs for every `SessionControl` transition row. */
+export function buildSessionControlScenarios(): ReadonlyArray<
+	StateScenario<SessionControlState, SessionControlEvent, SessionControl>
+> {
+	const transitions: ReadonlyArray<
+		readonly [string, SessionControlState, SessionControlEvent, SessionControlState]
+	> = [
+		['sessionControl-1', 'active', 'regenerate', 'rotated'],
+		['sessionControl-2', 'active', 'destroy', 'destroyed'],
+		['sessionControl-3', 'rotated', 'regenerate', 'rotated'],
+		['sessionControl-4', 'rotated', 'destroy', 'destroyed'],
+		['sessionControl-5', 'destroyed', 'regenerate', 'destroyed'],
+		['sessionControl-6', 'destroyed', 'destroy', 'destroyed'],
+	]
+	const scenarios: Array<StateScenario<SessionControlState, SessionControlEvent, SessionControl>> =
+		[]
+	for (const [name, from, event, to] of transitions) {
+		scenarios.push({
+			transition: { name, from, event, to },
+			arrange(control, state) {
+				if (state === 'rotated') control.regenerate()
+				if (state === 'destroyed') control.destroy()
+			},
+			act(control, applied) {
+				if (applied === 'regenerate') control.regenerate()
+				else control.destroy()
+			},
+			assert(control, expected) {
+				const actual = resolveSessionControlState(control)
+				if (actual !== expected) throw new Error(`expected state ${expected}, got ${actual}`)
+				if (expected === 'rotated' && (control.successor === undefined || control.destroyed))
+					throw new Error('rotated control must hold successor and remain active')
+				if (expected === 'destroyed' && (control.successor !== undefined || !control.destroyed))
+					throw new Error('destroyed control must clear successor and mark destroyed')
+			},
+		})
+	}
+	return scenarios
+}
+
+/** Enumerates all 18 `(originMode, originMatch, preflight)` subjects for `createCORS`. */
+export const CORS_SUBJECTS: readonly MatrixSubject[] = buildMatrixSubjects({
+	originMode: ['wildcard', 'fixed', 'list'],
+	originMatch: ['matched', 'unmatched', 'missing'],
+	preflight: [false, true],
+})
+
+/** Evaluates `createCORS` across every origin mode, origin match, and preflight combination. */
+export async function buildCORSCases(): Promise<readonly MatrixCase[]> {
+	const originByMode: Readonly<Record<string, string | readonly string[]>> = {
+		wildcard: '*',
+		fixed: 'https://app.example',
+		list: ['https://app.example'],
+	}
+	const requestOriginByMatch: Readonly<Record<string, string>> = {
+		matched: 'https://app.example',
+		unmatched: 'https://other.example',
+	}
+	const cases: MatrixCase[] = []
+	for (const subject of CORS_SUBJECTS) {
+		const originMode = String(subject.originMode)
+		const originMatch = String(subject.originMatch)
+		const preflight = subject.preflight === true
+		const origin = originByMode[originMode] ?? ['https://app.example']
+		const requestedOrigin = requestOriginByMatch[originMatch]
+		const headers: Record<string, string> = {
+			...(requestedOrigin === undefined ? {} : { origin: requestedOrigin }),
+			...(preflight ? { 'access-control-request-method': 'POST' } : {}),
+		}
+		const request = buildTestRequest('/cors', {
+			method: preflight ? 'OPTIONS' : 'GET',
+			headers,
+		})
+		const response = await createCORS<Record<string, never>>({ origin })(
+			request,
+			createTestContext(request, {}),
+			async () => new Response('ok'),
+		)
+		const allowHeader = response.headers.get('access-control-allow-origin')
+		const allowByHeader: Readonly<Record<string, string>> = {
+			'*': 'wildcard',
+			'https://app.example': originMode === 'fixed' ? 'fixed' : 'echoed',
+		}
+		const allowOrigin = allowHeader === null ? 'absent' : (allowByHeader[allowHeader] ?? 'absent')
+		const allowMethods =
+			response.headers.get('access-control-allow-methods') === null ? 'absent' : 'present'
+		const vary =
+			response.headers.get('vary')?.toLowerCase().includes('origin') === true ? 'origin' : 'absent'
+		cases.push({
+			label: `${originMode}:${originMatch}:${String(preflight)}`,
+			subject,
+			observed: {
+				status: response.status,
+				allowOrigin,
+				allowMethods,
+				vary,
+			},
+		})
+	}
+	return cases
+}
+
+/** Enumerates all 18 `(safeMethod, binding, token)` subjects for `createCSRF`. */
+export const CSRF_SUBJECTS: readonly MatrixSubject[] = buildMatrixSubjects({
+	safeMethod: [false, true],
+	binding: ['session', 'nonce', 'empty'],
+	token: ['valid', 'invalid', 'absent'],
+})
+
+/** Evaluates `createCSRF` across every method safety, binding source, and submitted token combination. */
+export async function buildCSRFCases(): Promise<readonly MatrixCase[]> {
+	const nonce = 'A'.repeat(43)
+	const boundByTarget: Readonly<Record<string, string>> = {
+		session: 'session-matrix-id',
+		nonce,
+	}
+	const cases: MatrixCase[] = []
+	for (const subject of CSRF_SUBJECTS) {
+		const safeMethod = subject.safeMethod === true
+		const binding = String(subject.binding)
+		const token = String(subject.token)
+		const headers: Record<string, string> = {}
+		const state: SessionState & CSRFState =
+			binding === 'session' ? { session: new Session('session-matrix-id') } : {}
+		if (binding === 'nonce') headers.cookie = `csrf=${nonce}`
+		const boundTarget = boundByTarget[binding] ?? 'other-binding'
+		if (token === 'valid') headers['x-csrf-token'] = await signCSRFToken(TEST_SIGNER, boundTarget)
+		if (token === 'invalid') headers['x-csrf-token'] = 'tampered.token'
+		const request = buildTestRequest('/csrf', {
+			method: safeMethod ? 'GET' : 'POST',
+			headers,
+		})
+		const result = await Promise.resolve(
+			createCSRF<SessionState & CSRFState>({ signer: TEST_SIGNER })(
+				request,
+				createTestContext(request, state),
+				async () => new Response('ok'),
+			),
+		).then(
+			(response) => ({ rejected: false, response }),
+			(thrown: unknown) => {
+				if (isHTTPError(thrown) && thrown.status === 403)
+					return { rejected: true, response: undefined }
+				throw thrown
+			},
+		)
+		const emitted =
+			result.response?.headers.getSetCookie().some((cookie) => cookie.startsWith('csrf=')) ?? false
+		cases.push({
+			label: `${String(safeMethod)}:${binding}:${token}`,
+			subject,
+			observed: {
+				decision: result.rejected ? 'forbidden' : 'admitted',
+				cookie: emitted ? 'issued' : 'kept',
+			},
+		})
+	}
+	return cases
 }

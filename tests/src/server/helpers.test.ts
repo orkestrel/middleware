@@ -135,7 +135,9 @@ describe('asset stages', () => {
 		const outcome = await settle(() => readAssetRecord({ read: () => malformed }, 'a.txt'))
 		expect(outcome.success).toBe(false)
 		expect(outcome.success ? undefined : outcome.error).toBeInstanceOf(ContractError)
-		if (outcome.success || !(outcome.error instanceof ContractError)) return
+		if (outcome.success || !(outcome.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(outcome.error.code).toBe('structure')
 		expect(outcome.error.message).toBe(
 			'readAssetRecord: asset.body must be an ArrayBuffer or a Uint8Array',
@@ -149,7 +151,9 @@ describe('asset stages', () => {
 		const nonObject = await settle(() => readAssetRecord({ read: () => text }, 'a.txt'))
 		expect(nonObject.success).toBe(false)
 		expect(nonObject.success ? undefined : nonObject.error).toBeInstanceOf(ContractError)
-		if (nonObject.success || !(nonObject.error instanceof ContractError)) return
+		if (nonObject.success || !(nonObject.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(nonObject.error.code).toBe('structure')
 		expect(nonObject.error.message).toBe(
 			'readAssetRecord: asset must be an AssetRepresentation object',
@@ -162,7 +166,9 @@ describe('asset stages', () => {
 		const encoded = await settle(() => readAssetRecord({ read: () => gzip }, 'a.txt'))
 		expect(encoded.success).toBe(false)
 		expect(encoded.success ? undefined : encoded.error).toBeInstanceOf(ContractError)
-		if (encoded.success || !(encoded.error instanceof ContractError)) return
+		if (encoded.success || !(encoded.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(encoded.error.code).toBe('structure')
 		expect(encoded.error.message).toBe("readAssetRecord: asset.encoding must be 'br' or undefined")
 		expect(encoded.error.context?.path).toEqual(['asset', 'encoding'])
@@ -421,12 +427,12 @@ describe('isUnderPath', () => {
 		expect(isUnderPath('/api/x', '/api')).toBe(true)
 	})
 
-	it('does NOT match a mere string-prefix sibling', () => {
+	it('refuses to match a mere string-prefix sibling', () => {
 		expect(isUnderPath('/apifoo', '/api')).toBe(false)
 		expect(isUnderPath('/apifoo/x', '/api')).toBe(false)
 	})
 
-	it('does not match an unrelated path', () => {
+	it('refuses to match an unrelated path', () => {
 		expect(isUnderPath('/other', '/api')).toBe(false)
 	})
 
@@ -519,11 +525,11 @@ describe('isContainedPath', () => {
 		expect(isContainedPath(join(root, 'a', 'b.html'), root)).toBe(true)
 	})
 
-	it('does not match a child escaping through ..', () => {
+	it('refuses to match a child escaping through ..', () => {
 		expect(isContainedPath(resolvePath(root, '..', 'etc', 'passwd'), root)).toBe(false)
 	})
 
-	it('does not match an absolute path under a different root', () => {
+	it('refuses to match an absolute path under a different root', () => {
 		const other = resolvePath('/srv/other')
 		expect(isContainedPath(join(other, 'a.html'), root)).toBe(false)
 	})
@@ -534,7 +540,7 @@ describe('isContainedPath', () => {
 		expect(isContainedPath(child, base)).toBe(true)
 	})
 
-	it('does not match a sibling whose name merely shares the parent as a prefix', () => {
+	it('refuses to match a sibling whose name merely shares the parent as a prefix', () => {
 		const sibling = resolvePath('/srv/publicx')
 		expect(isContainedPath(join(sibling, 'file.html'), root)).toBe(false)
 	})
@@ -572,7 +578,7 @@ describe('isReservedDeviceName', () => {
 		expect(isReservedDeviceName('CON¹')).toBe(false)
 	})
 
-	it('does NOT flag a name merely starting with a reserved stem', () => {
+	it('leaves a name merely starting with a reserved stem unflagged', () => {
 		expect(isReservedDeviceName('console.js')).toBe(false)
 		expect(isReservedDeviceName('nullable.css')).toBe(false)
 		expect(isReservedDeviceName('context')).toBe(false)
@@ -614,7 +620,7 @@ describe('isDotfilePath', () => {
 		expect(isDotfilePath('a/.git/config')).toBe(true)
 	})
 
-	it('does not flag an ordinary path', () => {
+	it('leaves an ordinary path unflagged', () => {
 		expect(isDotfilePath('a/b.css')).toBe(false)
 	})
 })
@@ -724,13 +730,8 @@ describe('streamFile', () => {
 			const filePath = join(directory.path, 'content.bin')
 			const expected = Buffer.alloc(50_000, 0x5a)
 			await writeFile(filePath, expected)
-			const reader = streamFile(filePath).getReader()
 			const chunks: Uint8Array[] = []
-			for (;;) {
-				const { done, value } = await reader.read()
-				if (done) break
-				chunks.push(value)
-			}
+			for await (const value of streamFile(filePath)) chunks.push(value)
 			expect(Buffer.concat(chunks)).toEqual(expected)
 		} finally {
 			directory.destroy()
@@ -759,25 +760,20 @@ describe('streamFile', () => {
 		try {
 			const filePath = join(directory.path, 'content.bin')
 			await writeFile(filePath, Buffer.from('0123456789'))
-			const reader = streamFile(filePath, { start: 2, end: 5 }).getReader()
 			const chunks: Uint8Array[] = []
-			for (;;) {
-				const { done, value } = await reader.read()
-				if (done) break
-				chunks.push(value)
-			}
+			for await (const value of streamFile(filePath, { start: 2, end: 5 })) chunks.push(value)
 			expect(Buffer.concat(chunks).toString('utf8')).toBe('2345')
 		} finally {
 			directory.destroy()
 		}
 	})
 
-	it('a mid-stream read failure errors the ReadableStream WITHOUT crashing the process', async () => {
+	it('errors the ReadableStream on a mid-stream read failure without crashing the process', async () => {
 		const reader = streamFile('/no/such/directory/at/all/missing.bin').getReader()
 		await expect(reader.read()).rejects.toBeDefined()
 	})
 
-	it('cancelling the stream releases the underlying file descriptor', async () => {
+	it('releases the underlying file descriptor when cancelling the stream', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const filePath = join(directory.path, 'content.bin')
@@ -803,30 +799,21 @@ describe('streamFile', () => {
 			const expected = Buffer.alloc(50_000, 0x5a)
 			await writeFile(filePath, expected)
 			const handle = await open(filePath, 'r')
-			const reader = streamFile(handle).getReader()
 			const chunks: Uint8Array[] = []
-			for (;;) {
-				const { done, value } = await reader.read()
-				if (done) break
-				chunks.push(value)
-			}
+			for await (const value of streamFile(handle)) chunks.push(value)
 			expect(Buffer.concat(chunks)).toEqual(expected)
 		} finally {
 			directory.destroy()
 		}
 	})
 
-	it('a fully-consumed FileHandle stream closes the handle (autoClose) — no lingering fd', async () => {
+	it('closes the FileHandle when fully consumed with no lingering fd', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const filePath = join(directory.path, 'content.bin')
 			await writeFile(filePath, Buffer.alloc(200_000, 0x41))
 			const handle = await open(filePath, 'r')
-			const reader = streamFile(handle).getReader()
-			for (;;) {
-				const { done } = await reader.read()
-				if (done) break
-			}
+			for await (const chunk of streamFile(handle)) expect(chunk.byteLength).toBeGreaterThan(0)
 			await waitForCondition('the fully consumed FileHandle stream closes its descriptor', () =>
 				detectClosedHandle(handle),
 			)
@@ -836,7 +823,7 @@ describe('streamFile', () => {
 		}
 	})
 
-	it('cancelling a FileHandle stream mid-read closes the handle (autoClose) — no lingering fd', async () => {
+	it('closes the FileHandle when cancelled mid-read with no lingering fd', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const filePath = join(directory.path, 'content.bin')
@@ -910,7 +897,7 @@ describe('moveUploadedFile', () => {
 	it.runIf(secondDevice !== undefined)(
 		'copies and unlinks across a device boundary when rename reports EXDEV',
 		async () => {
-			if (secondDevice === undefined) return
+			if (secondDevice === undefined) throw new Error('Expected second block device')
 			const source = createScratch({ prefix: 'middleware-exdev-source-' })
 			const target = createScratch({ parent: secondDevice, prefix: 'middleware-exdev-target-' })
 			try {
@@ -1043,7 +1030,7 @@ describe('unlinkStagedFiles', () => {
 // ── readUploadedFile / streamUploadedFile ───────────────────────────────────
 
 describe('readUploadedFile / streamUploadedFile', () => {
-	it('readUploadedFile round-trips the staged bytes', async () => {
+	it('round-trips the staged bytes via `readUploadedFile`', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const path = join(directory.path, randomUUID())
@@ -1064,7 +1051,7 @@ describe('readUploadedFile / streamUploadedFile', () => {
 		}
 	})
 
-	it('streamUploadedFile streams the same bytes as the on-disk file', async () => {
+	it('streams the same bytes as the on-disk file via `streamUploadedFile`', async () => {
 		const directory = createScratch({ prefix: 'middleware-multipart-' })
 		try {
 			const path = join(directory.path, randomUUID())
@@ -1079,13 +1066,8 @@ describe('readUploadedFile / streamUploadedFile', () => {
 				status: 'staged',
 				path,
 			})
-			const reader = streamUploadedFile(record).getReader()
 			const chunks: Uint8Array[] = []
-			for (;;) {
-				const { done, value } = await reader.read()
-				if (done) break
-				chunks.push(value)
-			}
+			for await (const value of streamUploadedFile(record)) chunks.push(value)
 			expect(Buffer.concat(chunks)).toEqual(expected)
 		} finally {
 			directory.destroy()
@@ -1128,7 +1110,7 @@ describe('parsePartHeaders', () => {
 		expect(parsePartHeaders(block).filename).toBe('fi\\')
 	})
 
-	it('a folded (whitespace-led) continuation line is ignored, not appended to the prior value', () => {
+	it('ignores a folded whitespace-led continuation line without appending to prior value', () => {
 		// Lines are split on \r\n and matched independently; a continuation
 		// line with no `:` has no key and is skipped entirely (no folding
 		// support), so the header value is exactly what its own line carried.
@@ -1409,7 +1391,7 @@ describe('matchesTrustedEntry', () => {
 		expect(matchesTrustedEntry('2001:db8::2', '2001:db8::1')).toBe(false)
 	})
 
-	it('doc-pin: an IPv6 CIDR-shaped entry is never expanded — no IPv6 CIDR support', () => {
+	it('never expands an IPv6 CIDR-shaped entry', () => {
 		expect(matchesTrustedEntry('2001:db8::1', '2001:db8::/32')).toBe(false)
 		expect(matchesTrustedEntry('::ffff:10.1.2.3', '::ffff:10.0.0.0/104')).toBe(false)
 	})
@@ -1456,14 +1438,14 @@ describe('resolveForwardedFor', () => {
 		expect(resolveForwardedFor(',,,', { proxies: 1 }, '192.0.2.55')).toBe('192.0.2.55')
 	})
 
-	it('with one proxy, resolves the rightmost hop, the one that proxy appended', () => {
+	it('resolves the rightmost hop appended by one proxy', () => {
 		expect(resolveForwardedFor('203.0.113.7, 10.0.0.1', { proxies: 1 }, '10.0.0.2')).toBe(
 			'10.0.0.1',
 		)
 		expect(resolveForwardedFor('10.0.0.1', { proxies: 1 }, '10.0.0.2')).toBe('10.0.0.1')
 	})
 
-	it('with a proxies count, resolves the hop at index length minus the count', () => {
+	it('resolves the hop at index length minus the proxies count', () => {
 		expect(resolveForwardedFor('203.0.113.7, 10.0.0.1, 10.0.0.2', { proxies: 2 }, '10.0.0.3')).toBe(
 			'10.0.0.1',
 		)
@@ -1472,12 +1454,12 @@ describe('resolveForwardedFor', () => {
 		)
 	})
 
-	it('with a proxies count longer than the header, resolves the socket peer', () => {
+	it('resolves the socket peer when proxies count exceeds the header', () => {
 		expect(resolveForwardedFor('10.0.0.1', { proxies: 2 }, '10.0.0.2')).toBe('10.0.0.2')
 		expect(resolveForwardedFor('10.0.0.1', { proxies: 5 }, '10.0.0.2')).toBe('10.0.0.2')
 	})
 
-	it('with a proxies count, skips the empty entries a client writes without shifting the appended hops', () => {
+	it('skips empty client entries with a proxies count without shifting appended hops', () => {
 		expect(resolveForwardedFor('198.51.100.66,, 10.0.0.1', { proxies: 1 }, '10.0.0.2')).toBe(
 			'10.0.0.1',
 		)
@@ -1486,7 +1468,7 @@ describe('resolveForwardedFor', () => {
 		)
 	})
 
-	it('with a trusted roster, resolves an untrusted socket peer and reads no hop', () => {
+	it('resolves an untrusted socket peer with a trusted roster without reading any hop', () => {
 		expect(
 			resolveForwardedFor('198.51.100.66, 10.0.0.1', { trusted: ['10.0.0.0/8'] }, '192.0.2.55'),
 		).toBe('192.0.2.55')
@@ -1495,7 +1477,7 @@ describe('resolveForwardedFor', () => {
 		)
 	})
 
-	it('with a trusted roster and a trusted socket peer, walks left to the first untrusted hop', () => {
+	it('walks left to the first untrusted hop with a trusted roster and socket peer', () => {
 		expect(
 			resolveForwardedFor('198.51.100.66, 203.0.113.7', { trusted: ['10.0.0.0/8'] }, '10.0.0.2'),
 		).toBe('203.0.113.7')
@@ -1508,19 +1490,19 @@ describe('resolveForwardedFor', () => {
 		).toBe('203.0.113.7')
 	})
 
-	it('with a trusted roster, resolves the leftmost hop when the peer and every hop are trusted', () => {
+	it('resolves the leftmost hop with a trusted roster when peer and every hop are trusted', () => {
 		expect(resolveForwardedFor('10.0.0.1, 10.0.0.3', { trusted: ['10.0.0.0/8'] }, '10.0.0.2')).toBe(
 			'10.0.0.1',
 		)
 	})
 
-	it('with a trusted roster, resolves undefined when the socket peer is unknown', () => {
+	it('resolves undefined with a trusted roster when the socket peer is unknown', () => {
 		expect(
 			resolveForwardedFor('198.51.100.66, 10.0.0.1', { trusted: ['10.0.0.0/8'] }, undefined),
 		).toBeUndefined()
 	})
 
-	it('with an IPv4 roster, walks past a socket peer that arrives IPv4-mapped', () => {
+	it('walks past an IPv4-mapped socket peer with an IPv4 roster', () => {
 		const header = '198.51.100.66, 203.0.113.9, 10.0.0.5'
 		expect(resolveForwardedFor(header, { trusted: ['10.0.0.0/8'] }, '::ffff:10.0.0.6')).toBe(
 			'203.0.113.9',
@@ -1533,7 +1515,7 @@ describe('resolveForwardedFor', () => {
 		)
 	})
 
-	it('with an IPv4 roster, walks past an IPv4-mapped hop and returns the client as written', () => {
+	it('walks past an IPv4-mapped hop with an IPv4 roster and returns the client as written', () => {
 		expect(
 			resolveForwardedFor(
 				'198.51.100.66, ::ffff:10.0.0.5',
@@ -1546,7 +1528,7 @@ describe('resolveForwardedFor', () => {
 		).toBe('::ffff:203.0.113.9')
 	})
 
-	it('with a trusted roster, stops at a hex-written hop and returns it as written', () => {
+	it('stops at a hex-written hop with a trusted roster and returns it as written', () => {
 		expect(
 			resolveForwardedFor('198.51.100.66, 0x0a.0.0.1', { trusted: ['10.0.0.0/8'] }, '10.0.0.6'),
 		).toBe('0x0a.0.0.1')
@@ -1561,7 +1543,7 @@ describe('resolveForwardedFor', () => {
 		).toBe('10.0.0.5:8080')
 	})
 
-	it('with a trusted roster, resolves a malformed hop the trusted peer appended as written', () => {
+	it('resolves a malformed hop appended by a trusted peer as written', () => {
 		expect(
 			resolveForwardedFor('not-an-ip, also-not', { trusted: ['10.0.0.0/8'] }, '10.0.0.2'),
 		).toBe('also-not')
@@ -1651,7 +1633,7 @@ describe('matchesUntransformableResponse', () => {
 		).toEqual([true, true, true])
 	})
 
-	it('does not match a 200 with no directive, another directive, or a longer token', () => {
+	it('refuses to match a 200 with no directive, another directive, or a longer token', () => {
 		const responses = [
 			new Response('body'),
 			new Response('body', { status: 200, headers: { 'cache-control': 'max-age=60, private' } }),
@@ -2380,7 +2362,9 @@ describe('admitOptions', () => {
 			admitOptions(door, SESSION_LIMITS_CONTRACT, { ttl: -1, undeclared: true }),
 		)
 		expect(outcome.success).toBe(false)
-		if (outcome.success || !(outcome.error instanceof ContractError)) return
+		if (outcome.success || !(outcome.error instanceof ContractError)) {
+			throw new Error('Expected ContractError')
+		}
 		expect(outcome.error.message).toContain('SessionLimits: ')
 		expect(outcome.error.context?.path).toEqual(['ttl'])
 		expect(outcome.error.cause).toMatchObject({

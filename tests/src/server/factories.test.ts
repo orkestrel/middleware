@@ -50,7 +50,7 @@ describe('createCookieTransport', () => {
 		expect(await transport.read(request)).toBeUndefined()
 	})
 
-	it('clear emits an expiring Set-Cookie (Max-Age=0)', () => {
+	it('emits an expiring Set-Cookie header with Max-Age=0 on clear', () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
 		const response = new Response(null)
 		transport.clear(response)
@@ -77,7 +77,7 @@ describe('createCookieTransport', () => {
 		expect(setCookie.startsWith('sid=')).toBe(true)
 	})
 
-	it('auto-Secure: encrypted true carries Secure, encrypted false omits it', async () => {
+	it('sets Secure when encrypted is true and omits it when false', async () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
 		const secureResponse = new Response(null)
 		await transport.write(secureResponse, 'session-id-1', true)
@@ -108,7 +108,7 @@ describe('createHeaderTransport', () => {
 		expect(await transport.read(request)).toBeUndefined()
 	})
 
-	it('clear removes the header', () => {
+	it('removes the header on clear', () => {
 		const transport = createHeaderTransport()
 		const response = new Response(null)
 		transport.write(response, 'session-id-1', false)
@@ -149,7 +149,7 @@ describe('createMemorySessionStore', () => {
 		expect((await store.get('a', 999))?.id).toBe('a')
 	})
 
-	it('delete is a total no-op on an absent id', async () => {
+	it('treats delete on an absent id as a total no-op', async () => {
 		const store = createMemorySessionStore<Session>()
 		await expect(store.delete('missing')).resolves.toBeUndefined()
 	})
