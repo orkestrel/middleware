@@ -127,7 +127,7 @@ Exported from `@orkestrel/scaffold`, and reachable from
 | `SurfaceContract`   | interface | `{ signatures }`                              | Represents one owner's claim with the guide `Signature` cell of each name a Surface row documents. |
 | `SurfaceFinding`    | interface | `{ standing }`                                | Reports a collision's standing against the recorded owner set.                                     |
 | `SurfaceSimilarity` | type      | `'case' \| 'plural' \| 'edit' \| 'signature'` | Names how an added name resembles a name another owner claims.                                     |
-| `SurfaceTransfer`   | interface | `{ name, keeper, item }`                      | Represents a declared transfer of one bare name to the package a roadmap item rules keeps it.      |
+| `SurfaceTransfer`   | interface | `{ name, keeper, roadmap }`                   | Represents a declared transfer of one bare name to the package a roadmap item rules keeps it.      |
 
 #### Constants
 
@@ -1550,7 +1550,7 @@ collects the integration suite of the application the Vite mode selects, sets th
 viewport, and receives the values the `CaptureProvided` type of `@orkestrel/capture` declares,
 `variant`, `variants`, and `capture` among them, through the override the factory passes. The
 factory reads the `CAPTURE` variable, and the root configuration reads none. The generated `test:journey` script runs
-`vitest run --config configs/app/vite.journey.config.ts --no-cache --reporter=dot`, and the generated
+`vitest run --config configs/app/vite.journey.config.ts --no-cache`, and the generated
 `test` chain runs it after the application projects only in a private workspace. In a publishing
 workspace, application and journey suites run on demand outside release gates and chains.
 With the journey axis off, the ordinary
@@ -1798,7 +1798,7 @@ application and `test:journey:<framework>`, the same command with `--mode <frame
 app-side browser extension. A private workspace runs them after `npm run test:app` in `test`.
 A publishing workspace keeps those scripts available on demand and invokes neither application
 nor journey suites from its release gates and chains. With `base` unset, the plan omits `test:journey`
-and its `npm run test:journey` chain entry, and the base arrival journey below.
+and its `npm run test:journey` chain entry, and the base arrival journey following.
 
 Scaffold seeds one birth-owned arrival journey per application at
 `tests/app/<application>/integration.test.ts`. The base journey imports `app/browser/main.ts`, and
@@ -1811,7 +1811,7 @@ and places the `<application>-arrival` state in the scoped `pages` directory, an
 `collectCaptureCases`, `buildCaptureDestinations`, `buildCaptureRun`, and `renderCaptureArtifact`
 helpers of `@orkestrel/capture`. The closing case sits in a `journey` block declared after the
 arrival journey's block, so it runs after every journey case declared before it; declare each
-further journey above that block. A journey workspace's `tests/setupBrowser.ts` seed extends
+further journey before that block. A journey workspace's `tests/setupBrowser.ts` seed extends
 `ProvidedContext` with `CaptureProvided` and `TaskMeta` with `CaptureMeta`, and declares the
 `readCaptureFrames` browser command.
 
@@ -2371,7 +2371,7 @@ extras pass through unchanged except for the selected showcase pair. Extras foll
 `ORKESTREL_RANGE_PATTERN`; foreign peers follow `FLOOR_RANGE_PATTERN`.
 
 A browser application with `showcase: true`, including its Vue face, selects exact
-`vite-plugin-singlefile: 2.3.3`, Vite `^8.4.0` from scaffold's manifest, and the npm override
+`vite-plugin-singlefile: 2.3.3`, Vite `^8.4.1` from scaffold's manifest, and the npm override
 `"vite-plugin-singlefile@2.3.3": { "micromatch": "npm:picomatch@2.3.2" }`. This policy applies
 after extras. Online resolution excludes this pair from ordinary foreign-major updates; other
 dependencies retain their usual resolution. Repair preserves each package's runtime or development
@@ -2408,11 +2408,12 @@ row entering or leaving the manifest moves a test rather than passing unnoticed.
 of `STYLES_DEV_DEPENDENCIES`, is a seed as well: it carries the `^1.105.1` range the
 `@orkestrel/veneer` checkout declared on 2026-09-30, and that test names it in the seeded set.
 
-`CAPTURE_DEV_DEPENDENCIES` seeds `@orkestrel/capture` at `^0.0.13`, which exports the
+`CAPTURE_DEV_DEPENDENCIES` seeds `@orkestrel/capture` at `^0.0.16`, which exports the
 `buildCaptureWrapper` factory the seeded journey wrapper calls, only when the blueprint plans a
 journey: the `journey` axis with the base entry or an app-side browser face. `CAPTURE_UPSTREAM` withholds that
-seed from capture itself and its fleet runtime closure: `@orkestrel/contract`,
-`@orkestrel/emitter`, `@orkestrel/process`, `@orkestrel/test`, which capture takes as a peer, and
+seed from capture itself and its fleet runtime closure: `@orkestrel/console`, `@orkestrel/contract`,
+`@orkestrel/emitter`, `@orkestrel/html`, `@orkestrel/markdown`, `@orkestrel/ndjson`,
+`@orkestrel/process`, `@orkestrel/test`, which capture takes as a peer, and
 `@orkestrel/timeout`. The frozen, sorted list
 follows dependencies and peers from capture's installed manifests and moves with the capture
 pin. Scaffold does not install capture; planning proofs cover every listed exclusion and an
@@ -2453,7 +2454,7 @@ The dependency tables select these floors:
 | `oxfmt`                      | `^0.81.0`  | Every workspace                                                |
 | `@microsoft/api-extractor`   | `^7.60.2`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine   |
 | `playwright`                 | `^1.65.1`  | Browser tooling                                                |
-| Vite                         | `^8.4.0`   | Every workspace                                                |
+| Vite                         | `^8.4.1`   | Every workspace                                                |
 | `@types/node`                | `^24.19.4` | Every workspace; generated workspaces support Node `>=22.18.0` |
 
 Node 26 types admit APIs that the supported runtime lacks. Inside the declared major the verbs
