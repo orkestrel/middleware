@@ -236,7 +236,7 @@ describe('static file stages', () => {
 			if (file === undefined) throw new Error('expected an opened file')
 			try {
 				expect(file.path).toBe(path)
-				expect(file.info.size).toBe(5)
+				expect(file.stats.size).toBe(5)
 				expect(await file.handle.readFile('utf8')).toBe('hello')
 			} finally {
 				await file.handle.close()
@@ -256,19 +256,19 @@ describe('static file stages', () => {
 			const file = await openStaticFile(path)
 			if (file === undefined) throw new Error('expected an opened file')
 			try {
-				const full = planStaticResponse(new Request('http://test/a'), 'GET', file.info, path, {
+				const full = planStaticResponse(new Request('http://test/a'), 'GET', file.stats, path, {
 					cache: 60,
 				})
 				expect(full.status).toBe(200)
 				expect(full.headers.get('cache-control')).toBe('max-age=60')
 				expect(full.headers.get('content-length')).toBe('5')
-				const head = planStaticResponse(new Request('http://test/a'), 'HEAD', file.info, path, {})
+				const head = planStaticResponse(new Request('http://test/a'), 'HEAD', file.stats, path, {})
 				expect(head.status).toBe(200)
 				expect(head.range).toBeUndefined()
 				const partial = planStaticResponse(
 					new Request('http://test/a', { headers: { range: 'bytes=1-3' } }),
 					'GET',
-					file.info,
+					file.stats,
 					path,
 					{},
 				)
@@ -277,17 +277,17 @@ describe('static file stages', () => {
 				const refused = planStaticResponse(
 					new Request('http://test/a', { headers: { range: 'bytes=8-' } }),
 					'GET',
-					file.info,
+					file.stats,
 					path,
 					{},
 				)
 				expect(refused.status).toBe(416)
 				const fresh = planStaticResponse(
 					new Request('http://test/a', {
-						headers: { 'if-none-match': computeFileETag(file.info.size, file.info.mtimeMs) },
+						headers: { 'if-none-match': computeFileETag(file.stats.size, file.stats.mtimeMs) },
 					}),
 					'GET',
-					file.info,
+					file.stats,
 					path,
 					{},
 				)
@@ -308,12 +308,12 @@ describe('static file stages', () => {
 			const file = await openStaticFile(path)
 			if (file === undefined) throw new Error('expected an opened file')
 			try {
-				const etag = computeFileETag(file.info.size, file.info.mtimeMs)
+				const etag = computeFileETag(file.stats.size, file.stats.mtimeMs)
 				const plans = [
 					{ etag: true, condition: etag },
 					{ etag: true, condition: etag.slice(2) },
 					{ etag: true, condition: '"stale"' },
-					{ etag: true, condition: file.info.mtime.toUTCString() },
+					{ etag: true, condition: file.stats.mtime.toUTCString() },
 					{ etag: false, condition: etag },
 				].map(({ etag: tagged, condition }) =>
 					planStaticResponse(
@@ -321,7 +321,7 @@ describe('static file stages', () => {
 							headers: { range: 'bytes=1-3', 'if-range': condition },
 						}),
 						'GET',
-						file.info,
+						file.stats,
 						path,
 						{ etag: tagged },
 					),

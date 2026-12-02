@@ -714,12 +714,12 @@ export async function resolveStaticFile(
 export async function openStaticFile(path: string): Promise<StaticFile | undefined> {
 	const handle = await open(path, 'r').catch(() => undefined)
 	if (handle === undefined) return undefined
-	const info = await handle.stat().catch(() => undefined)
-	if (info === undefined || !info.isFile()) {
+	const stats = await handle.stat().catch(() => undefined)
+	if (stats === undefined || !stats.isFile()) {
 		await handle.close().catch(() => {})
 		return undefined
 	}
-	return { path, handle, info }
+	return { path, handle, stats }
 }
 
 /**

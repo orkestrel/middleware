@@ -987,7 +987,7 @@ export function createStatic<TState>(options: StaticOptions): MiddlewareHandler<
 		const file = direct ?? shell
 		if (file === undefined) return next()
 		try {
-			const plan = planStaticResponse(request, method, file.info, file.path, {
+			const plan = planStaticResponse(request, method, file.stats, file.path, {
 				...(options.cache === undefined ? {} : { cache: options.cache }),
 				etag: useETag,
 			})

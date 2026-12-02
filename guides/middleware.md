@@ -138,7 +138,7 @@ const handle = compose<State>([security, boundary], async (_request, context) =>
 
 | Name                        | Kind      | Signature                         | Summary                                                                                                                                                                                               |
 | --------------------------- | --------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StaticFile`                | interface | `{ path, handle, info }`          | Describes an opened static file and the facts read from its handle.                                                                                                                                   |
+| `StaticFile`                | interface | `{ path, handle, stats }`         | Describes an opened static file and the facts read from its handle.                                                                                                                                   |
 | `StaticResolution`          | interface | `{ path, contained }`             | Describes a canonical static path and whether it lies inside the serving root.                                                                                                                        |
 | `StaticPlan`                | interface | `{ status, headers, range }`      | Describes response headers and the optional byte interval of a static file.                                                                                                                           |
 | `LimiterLimits`             | interface | `{ max, window }`                 | Describes the budget and duration used when a limiter window starts.                                                                                                                                  |
@@ -496,7 +496,7 @@ prevents:
    64 KiB.
 5. **`createBoundary` is the renderer.** Everything mounted beneath it may
    throw `HTTPError` (or anything else) and have it mapped to a `Response`;
-   nothing below it needs its own try/catch.
+   nothing beneath it needs its own try/catch.
 6. **`createDeadline` sits inside the boundary.** A deadline that fires calls
    `context.abort(reason)`, answers `status` with no body, and discards
    whatever the downstream returns or throws after that. Inside the boundary,
@@ -610,7 +610,7 @@ prevents:
     than changing it in place when the store is durable. A request with no
     credential gets a session with `control.fresh` true, and when the handler
     writes nothing, the store and the response carry no trace of it: a flood
-    of such requests leaves every written session in place. Since 0.0.35 the
+    of such requests leaves every written session in place. From 0.0.35, the
     session cookie first appears on the response to the first write, where
     earlier releases set it on the first response. The default `MemorySessionStore` enforces both an idle
     timeout (`ttl`, lazy eviction on `get`) and an absolute lifetime
@@ -656,7 +656,7 @@ prevents:
     starts a session (the first write to a fresh one), regenerates it, or
     destroys it changes the binding: `state.csrf` in that handler holds a
     token bound to the binding the request arrived with, and tokens minted
-    earlier stop verifying under the new one. Such a handler answers with a
+    earlier stop verifying under the replacement. Such a handler answers with a
     redirect; § CSRF: redirect after a session change states the contract.
     Before 0.0.35, the battery re-minted the token for a regenerated session,
     and cleared it for a destroyed one, on the handler's own response.
@@ -1231,7 +1231,7 @@ if (file !== undefined) {
 		const plan: StaticPlan = planStaticResponse(
 			new Request('https://example.test/', { method: 'HEAD' }),
 			'HEAD',
-			file.info,
+			file.stats,
 			file.path,
 			{ etag: true },
 		)
