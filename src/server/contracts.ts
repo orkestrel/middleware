@@ -217,10 +217,10 @@ export const SESSION_LIMITS_CONTRACT = createContract(
 )
 
 /**
- * Admits `MemorySessionStoreOptions` whole for `createMemorySessionStore`: positive finite `ttl`
+ * Admits `InMemorySessionStoreOptions` whole for `createInMemorySessionStore`: positive finite `ttl`
  * and `lifetime`, an integer `capacity` of at least 1, and a function `evict`.
  */
-export const MEMORY_SESSION_STORE_CONTRACT = createContract(
+export const IN_MEMORY_SESSION_STORE_CONTRACT = createContract(
 	objectShape({
 		ttl: optionalShape(numberShape({ min: Number.MIN_VALUE })),
 		lifetime: optionalShape(numberShape({ min: Number.MIN_VALUE })),
@@ -230,10 +230,10 @@ export const MEMORY_SESSION_STORE_CONTRACT = createContract(
 )
 
 /**
- * Admits `MemoryLimiterStoreOptions` whole for `createMemoryLimiterStore`: an integer `capacity`
+ * Admits `InMemoryLimiterStoreOptions` whole for `createInMemoryLimiterStore`: an integer `capacity`
  * of at least 1 and a function `evict`.
  */
-export const MEMORY_LIMITER_STORE_CONTRACT = createContract(
+export const IN_MEMORY_LIMITER_STORE_CONTRACT = createContract(
 	objectShape({
 		capacity: optionalShape(integerShape({ min: 1 })),
 		evict: optionalShape(functionShape()),

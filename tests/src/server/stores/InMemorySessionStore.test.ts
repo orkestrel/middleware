@@ -1,6 +1,6 @@
-import type { MemorySessionStoreOptions, Session } from '@src/server'
+import type { InMemorySessionStoreOptions, Session } from '@src/server'
 import { ContractError } from '@orkestrel/contract'
-import { DEFAULT_SESSION_CAPACITY, MemorySessionStore } from '@src/server'
+import { DEFAULT_SESSION_CAPACITY, InMemorySessionStore } from '@src/server'
 import { describe, expect, it } from 'vitest'
 import {
 	buildSession,
@@ -15,93 +15,93 @@ import {
 } from '../../../setupServer.js'
 
 // ============================================================================
-//  @orkestrel/middleware — MemorySessionStore unit tests. Every scenario
+//  @orkestrel/middleware — InMemorySessionStore unit tests. Every scenario
 //  drives explicit `now` values — zero wall-clock, zero timers.
 // ============================================================================
 
-describe('MemorySessionStore construction', () => {
+describe('InMemorySessionStore construction', () => {
 	it('accepts no options, a bare ttl, a bare lifetime, or both', () => {
-		expect(() => new MemorySessionStore()).not.toThrow()
-		expect(() => new MemorySessionStore({ ttl: 1_000 })).not.toThrow()
-		expect(() => new MemorySessionStore({ lifetime: 1_000 })).not.toThrow()
-		expect(() => new MemorySessionStore({ ttl: 1_000, lifetime: 2_000 })).not.toThrow()
+		expect(() => new InMemorySessionStore()).not.toThrow()
+		expect(() => new InMemorySessionStore({ ttl: 1_000 })).not.toThrow()
+		expect(() => new InMemorySessionStore({ lifetime: 1_000 })).not.toThrow()
+		expect(() => new InMemorySessionStore({ ttl: 1_000, lifetime: 2_000 })).not.toThrow()
 	})
 
 	it('throws a ContractError when ttl is non-finite', () => {
-		expect(() => new MemorySessionStore({ ttl: Number.NaN })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ ttl: Number.POSITIVE_INFINITY })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ ttl: Number.NaN })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ ttl: Number.POSITIVE_INFINITY })).toThrow(ContractError)
 	})
 
 	it('throws a ContractError when ttl is not positive', () => {
-		expect(() => new MemorySessionStore({ ttl: 0 })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ ttl: -1 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ ttl: 0 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ ttl: -1 })).toThrow(ContractError)
 	})
 
 	it('throws a ContractError when lifetime is non-finite or not positive', () => {
-		expect(() => new MemorySessionStore({ lifetime: Number.NaN })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ lifetime: 0 })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ lifetime: -1 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ lifetime: Number.NaN })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ lifetime: 0 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ lifetime: -1 })).toThrow(ContractError)
 	})
 
 	it('throws a ContractError when evict is provided but not a function', () => {
 		// JSON.parse yields a structurally-invalid options bag (evict is a
 		// string, not a function) without resorting to `as`/`any`/`!`.
-		const invalid: MemorySessionStoreOptions = JSON.parse('{"evict":"not-a-function"}')
-		expect(() => new MemorySessionStore(invalid)).toThrow(ContractError)
+		const invalid: InMemorySessionStoreOptions = JSON.parse('{"evict":"not-a-function"}')
+		expect(() => new InMemorySessionStore(invalid)).toThrow(ContractError)
 	})
 })
 
-describe('MemorySessionStore get/set', () => {
+describe('InMemorySessionStore get/set', () => {
 	it('resolves undefined for an id that was never set', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		expect(await store.get('missing', 0)).toBeUndefined()
 	})
 
 	it('round-trips a set session back through get', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 0))?.id).toBe('a')
 	})
 
 	it('replaces the session payload for the same id on a later set', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		await store.set(buildSession('a', 'first'), 0)
 		await store.set(buildSession('a', 'second'), 100)
 		expect((await store.get('a', 100))?.state.get('mark')).toBe('second')
 	})
 })
 
-describe('MemorySessionStore idle (ttl) eviction', () => {
+describe('InMemorySessionStore idle (ttl) eviction', () => {
 	it('resolves the session right up to the boundary (exclusive)', async () => {
-		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
+		const store = new InMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 999))?.id).toBe('a')
 	})
 
 	it('evicts exactly AT the idle boundary (now - seen >= ttl)', async () => {
-		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
+		const store = new InMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect(await store.get('a', 1_000)).toBeUndefined()
 	})
 
 	it('touches seen on a live read, resetting the idle window', async () => {
-		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
+		const store = new InMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 900))?.id).toBe('a')
 		expect((await store.get('a', 1_800))?.id).toBe('a')
 	})
 
 	it('removes an idle-expired session permanently upon eviction', async () => {
-		const store = new MemorySessionStore<Session>({ ttl: 1_000 })
+		const store = new InMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect(await store.get('a', 1_000)).toBeUndefined()
 		expect(await store.get('a', 1_000)).toBeUndefined()
 	})
 })
 
-describe('MemorySessionStore absolute lifetime eviction', () => {
+describe('InMemorySessionStore absolute lifetime eviction', () => {
 	it('evicts a continuously-touched session once its absolute lifetime elapses', async () => {
-		const store = new MemorySessionStore<Session>({ ttl: 1_000, lifetime: 250 })
+		const store = new InMemorySessionStore<Session>({ ttl: 1_000, lifetime: 250 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 50))?.id).toBe('a')
 		expect((await store.get('a', 100))?.id).toBe('a')
@@ -110,16 +110,16 @@ describe('MemorySessionStore absolute lifetime eviction', () => {
 	})
 
 	it('evicts exactly AT the lifetime boundary (now - created >= lifetime)', async () => {
-		const store = new MemorySessionStore<Session>({ lifetime: 1_000 })
+		const store = new InMemorySessionStore<Session>({ lifetime: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 999))?.id).toBe('a')
 		expect(await store.get('a', 1_000)).toBeUndefined()
 	})
 })
 
-describe('MemorySessionStore created stamping', () => {
+describe('InMemorySessionStore created stamping', () => {
 	it('stamps created once at the first set and preserves it across a later re-set', async () => {
-		const store = new MemorySessionStore<Session>({ lifetime: 1_000 })
+		const store = new InMemorySessionStore<Session>({ lifetime: 1_000 })
 		await store.set(buildSession('a', 'first'), 0)
 		await store.set(buildSession('a', 'second'), 500)
 		expect((await store.get('a', 999))?.state.get('mark')).toBe('second')
@@ -127,9 +127,9 @@ describe('MemorySessionStore created stamping', () => {
 	})
 })
 
-describe('MemorySessionStore capacity', () => {
+describe('InMemorySessionStore capacity', () => {
 	it('defaults to DEFAULT_SESSION_CAPACITY and evicts the least recently used entry once exceeded', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		for (const index of Array.from({ length: DEFAULT_SESSION_CAPACITY }, (_, position) => position))
 			await store.set(buildSession(`id-${index}`), 0)
 		await store.set(buildSession('overflow'), 0)
@@ -139,7 +139,7 @@ describe('MemorySessionStore capacity', () => {
 	})
 
 	it('keeps size at or below an explicit capacity when inserting capacity+1 distinct never-read ids', async () => {
-		const store = new MemorySessionStore<Session>({ capacity: 5 })
+		const store = new InMemorySessionStore<Session>({ capacity: 5 })
 		for (const index of Array.from({ length: 6 }, (_, position) => position))
 			await store.set(buildSession(`id-${index}`), 0)
 		const entries: Array<Session | undefined> = []
@@ -151,7 +151,7 @@ describe('MemorySessionStore capacity', () => {
 	})
 
 	it('evicts the least-recently-WRITTEN id, not the least-recently-inserted', async () => {
-		const store = new MemorySessionStore<Session>({ capacity: 2 })
+		const store = new InMemorySessionStore<Session>({ capacity: 2 })
 		await store.set(buildSession('a', '1'), 0)
 		await store.set(buildSession('b', '2'), 0)
 		// Touch 'a' again — refreshes its write recency, making 'b' the oldest.
@@ -164,7 +164,7 @@ describe('MemorySessionStore capacity', () => {
 	})
 
 	it('refreshes recency on a live read so read sessions survive later inserts', async () => {
-		const store = new MemorySessionStore<Session>({ capacity: 2 })
+		const store = new InMemorySessionStore<Session>({ capacity: 2 })
 		await store.set(buildSession('read', '1'), 0)
 		await store.set(buildSession('idle', '2'), 0)
 		expect((await store.get('read', 0))?.id).toBe('read')
@@ -175,7 +175,7 @@ describe('MemorySessionStore capacity', () => {
 
 	it('evicts exactly one entry per insert at capacity, the least recently used, even when others expired', async () => {
 		const evicted: string[] = []
-		const store = new MemorySessionStore<Session>({
+		const store = new InMemorySessionStore<Session>({
 			capacity: 3,
 			ttl: 100,
 			evict: (id) => evicted.push(id),
@@ -195,7 +195,10 @@ describe('MemorySessionStore capacity', () => {
 
 	it('leaves no tick behind for a deleted id, so a later eviction takes the least recently used live id', async () => {
 		const evicted: string[] = []
-		const store = new MemorySessionStore<Session>({ capacity: 2, evict: (id) => evicted.push(id) })
+		const store = new InMemorySessionStore<Session>({
+			capacity: 2,
+			evict: (id) => evicted.push(id),
+		})
 		await store.set(buildSession('a'), 0)
 		await store.set(buildSession('b'), 0)
 		await store.delete('a')
@@ -206,7 +209,7 @@ describe('MemorySessionStore capacity', () => {
 
 	it('keeps an id that an evict callback writes during its own insert, then evicts in recency order', async () => {
 		const evicted: string[] = []
-		const store: MemorySessionStore<Session> = new MemorySessionStore<Session>({
+		const store: InMemorySessionStore<Session> = new InMemorySessionStore<Session>({
 			capacity: 2,
 			evict: (id) => {
 				evicted.push(id)
@@ -223,7 +226,7 @@ describe('MemorySessionStore capacity', () => {
 	})
 
 	it('holds no heap per live read of a held session: bytes per read stay within the bound', async () => {
-		const store = new MemorySessionStore<Session>({ capacity: 8 })
+		const store = new InMemorySessionStore<Session>({ capacity: 8 })
 		for (const index of [0, 1, 2, 3]) await store.set(buildSession(`held-${index}`), 0)
 		const retained = await measureReadRetention(
 			(index) => store.get(`held-${index % 4}`, 0),
@@ -247,14 +250,17 @@ describe('MemorySessionStore capacity', () => {
 
 	it('invokes evict with the evicted id on a capacity eviction', async () => {
 		const evicted: string[] = []
-		const store = new MemorySessionStore<Session>({ capacity: 1, evict: (id) => evicted.push(id) })
+		const store = new InMemorySessionStore<Session>({
+			capacity: 1,
+			evict: (id) => evicted.push(id),
+		})
 		await store.set(buildSession('a', '1'), 0)
 		await store.set(buildSession('b', '2'), 0)
 		expect(evicted).toEqual(['a'])
 	})
 
 	it('swallows a throwing evict callback without affecting the store', async () => {
-		const store = new MemorySessionStore<Session>({
+		const store = new InMemorySessionStore<Session>({
 			capacity: 1,
 			evict: () => {
 				throw new Error('evict callback is broken')
@@ -266,22 +272,22 @@ describe('MemorySessionStore capacity', () => {
 	})
 
 	it('throws a ContractError for capacity 0, negative, or non-integer', () => {
-		expect(() => new MemorySessionStore({ capacity: 0 })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ capacity: -1 })).toThrow(ContractError)
-		expect(() => new MemorySessionStore({ capacity: 1.5 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ capacity: 0 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ capacity: -1 })).toThrow(ContractError)
+		expect(() => new InMemorySessionStore({ capacity: 1.5 })).toThrow(ContractError)
 	})
 })
 
-describe('MemorySessionStore delete', () => {
+describe('InMemorySessionStore delete', () => {
 	it('deletes a present session so a later get resolves undefined', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		await store.set(buildSession('a'), 0)
 		await store.delete('a')
 		expect(await store.get('a', 0)).toBeUndefined()
 	})
 
 	it('is a total no-op deleting an absent id (never throws)', async () => {
-		const store = new MemorySessionStore<Session>()
+		const store = new InMemorySessionStore<Session>()
 		await expect(store.delete('missing')).resolves.toBeUndefined()
 	})
 })

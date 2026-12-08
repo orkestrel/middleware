@@ -1578,7 +1578,7 @@ export function equalsConstantTime(a: string, b: string): boolean {
 
 /**
  * Checks whether a session has aged past its idle timeout or absolute lifetime as
- * of `now` — the pure expiry predicate `MemorySessionStore` delegates to.
+ * of `now` — the pure expiry predicate `InMemorySessionStore` delegates to.
  *
  * @param cursors - See {@link SessionCursors}
  * @param now - The current instant (same clock unit as `cursors`)

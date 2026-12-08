@@ -1,8 +1,8 @@
 import type {
 	CookieTransportOptions,
 	HeaderTransportOptions,
-	MemorySessionStoreOptions,
-	MemoryLimiterStoreOptions,
+	InMemorySessionStoreOptions,
+	InMemoryLimiterStoreOptions,
 	LimiterStoreInterface,
 	SessionInterface,
 	SessionLimits,
@@ -25,9 +25,9 @@ import {
 import { admitOptions } from './helpers.js'
 import { Session } from './Session.js'
 import { DatabaseSessionStore } from './stores/DatabaseSessionStore.js'
-import { MemorySessionStore } from './stores/MemorySessionStore.js'
-import { MemoryLimiterStore } from './stores/MemoryLimiterStore.js'
-import { MemoryAssetStore } from './stores/MemoryAssetStore.js'
+import { InMemorySessionStore } from './stores/InMemorySessionStore.js'
+import { InMemoryLimiterStore } from './stores/InMemoryLimiterStore.js'
+import { InMemoryAssetStore } from './stores/InMemoryAssetStore.js'
 
 /**
  * Creates a bounded in-memory atomic limiter store.
@@ -35,10 +35,10 @@ import { MemoryAssetStore } from './stores/MemoryAssetStore.js'
  * @returns An atomic limiter store.
  * @throws {ContractError} When the bag is refused whole: an undeclared key, a `capacity` that is not an integer of at least 1, or an `evict` that is not a function.
  */
-export function createMemoryLimiterStore(
-	options?: MemoryLimiterStoreOptions,
+export function createInMemoryLimiterStore(
+	options?: InMemoryLimiterStoreOptions,
 ): LimiterStoreInterface {
-	return new MemoryLimiterStore(options)
+	return new InMemoryLimiterStore(options)
 }
 
 /**
@@ -107,7 +107,7 @@ export function createHeaderTransport(options?: HeaderTransportOptions): Session
  * store enforcing an idle timeout and an absolute lifetime.
  *
  * @typeParam S - The session entity type
- * @param options - See {@link MemorySessionStoreOptions}
+ * @param options - See {@link InMemorySessionStoreOptions}
  * @returns A {@link SessionStoreInterface}
  * @throws {ContractError} When the bag is refused whole: an undeclared key, a `ttl` or `lifetime` that is not a positive finite number, or a `capacity` that is not an integer of at least 1
  *
@@ -117,18 +117,18 @@ export function createHeaderTransport(options?: HeaderTransportOptions): Session
  *
  * @example
  * ```ts
- * const store = createMemorySessionStore({ ttl: 60_000 })
+ * const store = createInMemorySessionStore({ ttl: 60_000 })
  * ```
  */
-export function createMemorySessionStore<S extends SessionInterface>(
-	options?: MemorySessionStoreOptions,
+export function createInMemorySessionStore<S extends SessionInterface>(
+	options?: InMemorySessionStoreOptions,
 ): SessionStoreInterface<S> {
-	return new MemorySessionStore<S>(options)
+	return new InMemorySessionStore<S>(options)
 }
 
 /**
  * Creates a {@link DatabaseSessionStore} as a {@link SessionStoreInterface} —
- * the durable counterpart to `createMemorySessionStore`, over a caller-opened
+ * the durable counterpart to `createInMemorySessionStore`, over a caller-opened
  * `@orkestrel/database` table (declare it with {@link sessionColumns}).
  *
  * @typeParam S - The session entity type
@@ -183,8 +183,8 @@ export function createRestoredSession(value: unknown): Session | undefined {
  * Creates an in-memory asset representation store.
  * @returns A store retaining records until they are replaced or deleted.
  */
-export function createMemoryAssetStore(): AssetStoreInterface {
-	return new MemoryAssetStore()
+export function createInMemoryAssetStore(): AssetStoreInterface {
+	return new InMemoryAssetStore()
 }
 
 /**

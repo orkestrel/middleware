@@ -131,9 +131,9 @@ import {
 	verifyCSRFToken,
 } from './helpers.js'
 import { parseMultipartRequest } from './parsers.js'
-import { MemoryAssetStore } from './stores/MemoryAssetStore.js'
-import { MemorySessionStore } from './stores/MemorySessionStore.js'
-import { MemoryLimiterStore } from './stores/MemoryLimiterStore.js'
+import { InMemoryAssetStore } from './stores/InMemoryAssetStore.js'
+import { InMemorySessionStore } from './stores/InMemorySessionStore.js'
+import { InMemoryLimiterStore } from './stores/InMemoryLimiterStore.js'
 import { Session } from './Session.js'
 import { SessionControl } from './SessionControl.js'
 import { computeBodyETag, matchesETag } from '@orkestrel/server'
@@ -558,7 +558,7 @@ export function createLimiter<TState extends BearerState<unknown> & ClientState>
 	const evict = options.evict
 	const store =
 		options.store ??
-		new MemoryLimiterStore({
+		new InMemoryLimiterStore({
 			capacity,
 			...(evict === undefined ? {} : { evict }),
 		})
@@ -652,7 +652,7 @@ export function createSession<
 	const clock = options.clock ?? Date.now
 	const store: SessionStoreInterface<SessionInterface> =
 		options.store ??
-		new MemorySessionStore<SessionInterface>({
+		new InMemorySessionStore<SessionInterface>({
 			...(options.ttl !== undefined ? { ttl: options.ttl } : {}),
 			...(options.lifetime !== undefined ? { lifetime: options.lifetime } : {}),
 			...(options.capacity !== undefined ? { capacity: options.capacity } : {}),
@@ -890,7 +890,7 @@ export function except<TState>(
  */
 export function createAssets<TState>(options: AssetOptions): MiddlewareHandler<TState> {
 	admitOptions('createAssets', ASSET_CONTRACT, options)
-	const store = options.store ?? new MemoryAssetStore()
+	const store = options.store ?? new InMemoryAssetStore()
 
 	return async (request, context, next) => {
 		if (context.method !== 'GET' && context.method !== 'HEAD') return next()

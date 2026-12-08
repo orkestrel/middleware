@@ -33,7 +33,7 @@ import {
 	createForwarded,
 	createHeaderTransport,
 	createLimiter,
-	createMemorySessionStore,
+	createInMemorySessionStore,
 	createMultipart,
 	createNodeCompression,
 	createSecurity,
@@ -43,7 +43,7 @@ import {
 	createUploadedFile,
 	except,
 	isMultipartBody,
-	MemoryLimiterStore,
+	InMemoryLimiterStore,
 	moveUploadedFile,
 	only,
 	verifyCSRFToken,
@@ -1690,7 +1690,7 @@ describe('capstone: real socket + Dispatcher + canonical onion', () => {
 		type Principal = { readonly subject: string }
 		type PrincipalState = BearerState<Principal> & ClientState
 		const keys = createRecorder<[string]>()
-		const memory = new MemoryLimiterStore()
+		const memory = new InMemoryLimiterStore()
 		const bearer = createBearer<PrincipalState, Principal>({
 			verify: (token) => ({ subject: token }),
 		})
@@ -3453,7 +3453,7 @@ describe('createSession', () => {
 	it('mints a fresh session for a request with no credential and stores nothing when the handler writes nothing', async () => {
 		const transport = createTestTransport()
 		const count = new MiddlewareValue(0)
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
 			store: createCountedStore(memory, count),
@@ -3477,7 +3477,7 @@ describe('createSession', () => {
 	it('stores a fresh session and writes its credential once the handler writes to it', async () => {
 		const transport = createTestTransport()
 		const count = new MiddlewareValue(0)
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
 			store: createCountedStore(memory, count),
@@ -3500,7 +3500,7 @@ describe('createSession', () => {
 	it('resolves a held session and stores nothing when the handler writes nothing', async () => {
 		const transport = createTestTransport()
 		const count = new MiddlewareValue(0)
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		await memory.set(buildSession('held', 'lamp'), Date.now())
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
@@ -3524,7 +3524,7 @@ describe('createSession', () => {
 	it('stores a held session the handler writes to, without writing its credential again', async () => {
 		const transport = createTestTransport()
 		const count = new MiddlewareValue(0)
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		await memory.set(buildSession('held', 'oil'), Date.now())
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
@@ -3547,7 +3547,7 @@ describe('createSession', () => {
 		const observed = await Promise.all(
 			SESSION_WRITE_CASES.map(async (entry) => {
 				const count = new MiddlewareValue(0)
-				const memory = createMemorySessionStore<SessionInterface>()
+				const memory = createInMemorySessionStore<SessionInterface>()
 				await memory.set(buildSession('held', 'lamp'), Date.now())
 				const session = createSession<SessionInterface, SessionState>({
 					transport: createTestTransport(),
@@ -3574,7 +3574,7 @@ describe('createSession', () => {
 
 	it('keeps a written session in a full store across cookie-less read-only floods', async () => {
 		const transport = createTestTransport()
-		const memory = createMemorySessionStore<SessionInterface>({ capacity: 2 })
+		const memory = createInMemorySessionStore<SessionInterface>({ capacity: 2 })
 		const session = createSession<SessionInterface, SessionState>({ transport, store: memory })
 		const written: SessionState = {}
 		await runChain(
@@ -3599,7 +3599,7 @@ describe('createSession', () => {
 
 	it('stores the successor and writes its credential on regenerate() for a fresh session', async () => {
 		const transport = createTestTransport()
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store: memory })
 		const request = buildTestRequest('/')
 		const state: SessionState = {}
@@ -3642,7 +3642,7 @@ describe('createSession', () => {
 
 	it('rotates the id, keeps the state, and invalidates the old id on regenerate()', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
 		const first = await runChain(
 			[session],
@@ -3680,7 +3680,7 @@ describe('createSession', () => {
 
 	it('clears the session from the store and transport on destroy()', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
 		const first = await runChain(
 			[session],
@@ -3708,7 +3708,7 @@ describe('createSession', () => {
 
 	it('installs no route of its own on DELETE — the terminal runs and the session survives', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
 		const first = await runChain(
 			[session],
@@ -3757,7 +3757,7 @@ describe('createSession', () => {
 	it('evicts a session on idle ttl through the manual clock and injected store', async () => {
 		const clock = createManualClock()
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>({ ttl: 1_000 })
+		const store = createInMemorySessionStore<SessionInterface>({ ttl: 1_000 })
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
 			store,
@@ -3780,7 +3780,7 @@ describe('createSession', () => {
 	it('evicts a session on absolute lifetime even when continuously touched', async () => {
 		const clock = createManualClock()
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>({ lifetime: 1_000 })
+		const store = createInMemorySessionStore<SessionInterface>({ lifetime: 1_000 })
 		const session = createSession<SessionInterface, SessionState>({
 			transport,
 			store,
@@ -3809,7 +3809,7 @@ describe('createSession', () => {
 	})
 
 	it('preserves created timestamp across a re-set of the same session', async () => {
-		const store = createMemorySessionStore<SessionInterface>({ lifetime: 10_000 })
+		const store = createInMemorySessionStore<SessionInterface>({ lifetime: 10_000 })
 		await store.set(buildSession('s1'), 0)
 		await store.set(buildSession('s1'), 5_000)
 		const stillAlive = await store.get('s1', 9_000)
@@ -3844,7 +3844,7 @@ describe('createSession', () => {
 	it('persists a freshly-minted session it writes to exactly once (no redundant mint-time store.set)', async () => {
 		const setCount = new MiddlewareValue(0)
 		const transport = createTestTransport()
-		const memory = createMemorySessionStore<SessionInterface>()
+		const memory = createInMemorySessionStore<SessionInterface>()
 		const store = createCountedStore(memory, setCount)
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
 		const request = buildTestRequest('/')
@@ -3853,7 +3853,7 @@ describe('createSession', () => {
 		expect(setCount.value).toBe(1)
 	})
 
-	it('threads capacity/evict into the default MemorySessionStore, which evicts and notifies at capacity', async () => {
+	it('threads capacity/evict into the default InMemorySessionStore, which evicts and notifies at capacity', async () => {
 		const evicted: string[] = []
 		const transport = createTestTransport()
 		const session = createSession<SessionInterface, SessionState>({
@@ -3884,7 +3884,7 @@ describe('createSession', () => {
 
 	it('ensures destroy() after regenerate() wins without persisting the session', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		const session = createSession<SessionInterface, SessionState>({ transport, store })
 		const first = await runChain(
 			[session],
@@ -4062,7 +4062,7 @@ describe('createCSRF', () => {
 
 	it('accepts every session-minted token without writing a csrf cookie when a session exists', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('held', 'lamp'), Date.now())
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport, store }),
@@ -4131,7 +4131,7 @@ describe('createCSRF', () => {
 
 	it('never resumes a session when a CSRF token is sent as the session cookie under shared signer', async () => {
 		const transport = createCookieTransport({ signer: TEST_SIGNER })
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport, store }),
 			createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER }),
@@ -4337,7 +4337,7 @@ describe('createCSRF', () => {
 describe('createCSRF session rotation', () => {
 	it('holds arrived session token on state.csrf on rotation and mints valid successor tokens', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived', 'lamp'), Date.now())
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport, store }),
@@ -4381,7 +4381,7 @@ describe('createCSRF session rotation', () => {
 
 	it('stashes a token bound to the arrived session on a passing unsafe request', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived'), Date.now())
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport, store }),
@@ -4431,7 +4431,7 @@ describe('createCSRF session rotation', () => {
 
 	it('holds arrived token on destroy without writing csrf cookie and falls back to nonce next', async () => {
 		const transport = createTestTransport()
-		const store = createMemorySessionStore<SessionInterface>()
+		const store = createInMemorySessionStore<SessionInterface>()
 		await store.set(buildSession('arrived'), Date.now())
 		const chain = [
 			createSession<SessionInterface, CSRFState & SessionState>({ transport, store }),

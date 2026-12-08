@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionState } from '@src/server'
-import { MemorySessionStore, Session, SessionControl } from '@src/server'
+import { InMemorySessionStore, Session, SessionControl } from '@src/server'
 import {
 	ContentTooLargeError,
 	createSigner,
@@ -515,7 +515,7 @@ describe('session and store helper coverage', () => {
 	})
 
 	it('delegates and counts persistence calls via createCountedStore and measures store growth', async () => {
-		const memory = new MemorySessionStore({ capacity: 16 })
+		const memory = new InMemorySessionStore({ capacity: 16 })
 		const writes = new MiddlewareValue(0)
 		const counted = createCountedStore(memory, writes)
 		const session = new Session('counted-1')

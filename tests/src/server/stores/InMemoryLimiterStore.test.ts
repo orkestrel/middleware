@@ -1,4 +1,4 @@
-import { createLimiter, createMemoryLimiterStore, MemoryLimiterStore } from '@src/server'
+import { createLimiter, createInMemoryLimiterStore, InMemoryLimiterStore } from '@src/server'
 import { ContractError } from '@orkestrel/contract'
 import { createRecorder } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import {
 	measureLimiterGrowth,
 } from '../../../setup.js'
 
-describe('MemoryLimiterStore', () => {
+describe('InMemoryLimiterStore', () => {
 	it('evicts at capacity in time constant in the store size when a held key is consumed before each insert', async () => {
 		const growth = await measureLimiterGrowth(LIMITER_GROWTH_SIZE, 4 * LIMITER_GROWTH_SIZE)
 		expect(Number.isFinite(growth)).toBe(true)
@@ -18,7 +18,7 @@ describe('MemoryLimiterStore', () => {
 	})
 
 	it('reports the same window instant as expiry across denial and renewal', async () => {
-		const store = new MemoryLimiterStore()
+		const store = new InMemoryLimiterStore()
 		const limits = { max: 1, window: 10 }
 		expect(await store.consume('key', 5, limits)).toEqual({ admitted: true, expiry: 15 })
 		expect(await store.consume('key', 14, limits)).toEqual({ admitted: false, expiry: 15 })
@@ -26,7 +26,7 @@ describe('MemoryLimiterStore', () => {
 	})
 
 	it('admits exactly the maximum under concurrent consumption', async () => {
-		const store = createMemoryLimiterStore()
+		const store = createInMemoryLimiterStore()
 		const results = await Promise.all(
 			Array.from({ length: 20 }, () => store.consume('key', 100, { max: 3, window: 50 })),
 		)
@@ -35,7 +35,7 @@ describe('MemoryLimiterStore', () => {
 	})
 
 	it('retains active limits and takes the current maximum when a window resets', async () => {
-		const store = new MemoryLimiterStore()
+		const store = new InMemoryLimiterStore()
 		expect(await store.consume('key', 0, { max: 1, window: 10 })).toEqual({
 			admitted: true,
 			expiry: 10,
@@ -53,7 +53,7 @@ describe('MemoryLimiterStore', () => {
 
 	it('evicts the least recently consumed key and isolates eviction throws', async () => {
 		const evictions = createRecorder<[string]>()
-		const store = new MemoryLimiterStore({
+		const store = new InMemoryLimiterStore({
 			capacity: 2,
 			evict: (key) => {
 				evictions.handler(key)
@@ -71,8 +71,8 @@ describe('MemoryLimiterStore', () => {
 	})
 
 	it('refuses zero capacity and shares a supplied store across middleware instances', async () => {
-		expect(() => new MemoryLimiterStore({ capacity: 0 })).toThrow(ContractError)
-		const store = new MemoryLimiterStore()
+		expect(() => new InMemoryLimiterStore({ capacity: 0 })).toThrow(ContractError)
+		const store = new InMemoryLimiterStore()
 		const first = createLimiter({ max: 1, window: 100, store, clock: () => 0 })
 		const second = createLimiter({ max: 1, window: 100, store, clock: () => 0 })
 		const request = buildTestRequest('/')

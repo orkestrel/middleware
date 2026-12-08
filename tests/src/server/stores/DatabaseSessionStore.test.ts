@@ -1,5 +1,5 @@
 import { ContractError, integerShape, jsonShape, stringShape } from '@orkestrel/contract'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import {
 	DatabaseSessionStore,
 	Session,
@@ -14,7 +14,7 @@ import { buildStore, restoreMarkedSession, isAuthorizedSession } from '../../../
 // ============================================================================
 //  @orkestrel/middleware — DatabaseSessionStore unit tests. Every scenario
 //  drives explicit `now` values against a real in-memory database table
-//  (`createMemoryDriver`) — no mocks, zero wall-clock, zero timers. Uses the
+//  (`createInMemoryDriver`) — no mocks, zero wall-clock, zero timers. Uses the
 //  shipped `isSession` guard throughout — an end-to-end proof of the natural
 //  composition `createDatabaseSessionStore(table, isSession)`.
 // ============================================================================
@@ -194,7 +194,7 @@ describe('DatabaseSessionStore earlier column names', () => {
 	it('propagates the DRIVER refusal for a row declared under the earlier cursor columns', async () => {
 		// A table declared before `lastSeen`/`createdAt` became `seen`/`created`,
 		// written through the real database layer over a shared driver.
-		const driver = createMemoryDriver()
+		const driver = createInMemoryDriver()
 		const earlier = createDatabase({
 			driver,
 			tables: {

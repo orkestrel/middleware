@@ -12,7 +12,7 @@ import { integerShape, jsonShape, stringShape } from '@orkestrel/contract'
  * {@link import('./stores/DatabaseSessionStore.js').DatabaseSessionStore}'s
  * `now` clock must yield integer milliseconds (`Date.now()`, the implicit
  * default `createSession` clock). A fractional clock (`performance.now()`)
- * fails the write with a validation error; `MemorySessionStore` carries no
+ * fails the write with a validation error; `InMemorySessionStore` carries no
  * such column shape and accepts a fractional clock without complaint.
  *
  * @example

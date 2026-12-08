@@ -14,7 +14,7 @@ import { admitOptions, sessionExpired, snapshotSession } from '../helpers.js'
 /**
  * Implements a durable {@link SessionStoreInterface} over an `@orkestrel/database`
  * table — the same idle-timeout + absolute-lifetime contract as
- * {@link MemorySessionStore}, backed by a caller-supplied `TableInterface`
+ * {@link InMemorySessionStore}, backed by a caller-supplied `TableInterface`
  * instead of an in-process `Map`.
  *
  * @typeParam S - The stored session entity type
@@ -28,7 +28,7 @@ import { admitOptions, sessionExpired, snapshotSession } from '../helpers.js'
  * so a caller reaching the factory never states it. A live read
  * touches `seen`. `set` preserves an existing row's `created` across a
  * re-`set` of the same id (stamped once at the first `set`), mirroring
- * {@link MemorySessionStore}. `delete` of an absent id is a no-op (the
+ * {@link InMemorySessionStore}. `delete` of an absent id is a no-op (the
  * table's `remove` contract).
  *
  * A malformed-snapshot or failed-guard `undefined` leaves the row in place —

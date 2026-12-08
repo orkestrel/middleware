@@ -32,9 +32,9 @@ import {
 	createForwarded,
 	createHeaderTransport,
 	createLimiter,
-	createMemoryAssetStore,
-	createMemoryLimiterStore,
-	createMemorySessionStore,
+	createInMemoryAssetStore,
+	createInMemoryLimiterStore,
+	createInMemorySessionStore,
 	createMultipart,
 	createNodeCompression,
 	createSecurity,
@@ -1242,7 +1242,7 @@ export const ADMISSION_DOORS: readonly AdmissionDoorInterface[] = Object.freeze(
 			{ path: ['evict'], ...FUNCTION_KEY },
 			{
 				path: ['store'],
-				valid: [createMemoryLimiterStore(), { consume: () => undefined }],
+				valid: [createInMemoryLimiterStore(), { consume: () => undefined }],
 				invalid: [{}, 'store', 1, null, [], { consume: 1 }],
 			},
 		],
@@ -1272,7 +1272,7 @@ export const ADMISSION_DOORS: readonly AdmissionDoorInterface[] = Object.freeze(
 			},
 			{
 				path: ['store'],
-				valid: [createMemorySessionStore(), new ForeignStore()],
+				valid: [createInMemorySessionStore(), new ForeignStore()],
 				invalid: [
 					{},
 					'store',
@@ -1358,9 +1358,9 @@ export const ADMISSION_DOORS: readonly AdmissionDoorInterface[] = Object.freeze(
 		keys: [{ path: ['header'], ...STRING_KEY }],
 	},
 	{
-		name: 'createMemorySessionStore',
-		factory: 'MemorySessionStore',
-		create: createMemorySessionStore,
+		name: 'createInMemorySessionStore',
+		factory: 'InMemorySessionStore',
+		create: createInMemorySessionStore,
 		base: {},
 		optionalBag: true,
 		misspelled: 'ttls',
@@ -1372,9 +1372,9 @@ export const ADMISSION_DOORS: readonly AdmissionDoorInterface[] = Object.freeze(
 		],
 	},
 	{
-		name: 'createMemoryLimiterStore',
-		factory: 'MemoryLimiterStore',
-		create: createMemoryLimiterStore,
+		name: 'createInMemoryLimiterStore',
+		factory: 'InMemoryLimiterStore',
+		create: createInMemoryLimiterStore,
 		base: {},
 		optionalBag: true,
 		misspelled: 'capacities',
@@ -1411,7 +1411,7 @@ export const ADMISSION_DOORS: readonly AdmissionDoorInterface[] = Object.freeze(
 			},
 			{
 				path: ['store'],
-				valid: [createMemoryAssetStore(), new ForeignStore()],
+				valid: [createInMemoryAssetStore(), new ForeignStore()],
 				invalid: [{}, 'store', 1, null, [], { get: (): undefined => undefined }],
 			},
 		],
@@ -2594,7 +2594,7 @@ export async function startStack(options: StackOptions): Promise<StackFixtureInt
 		body: except('/upload', createBody<StackState>()),
 		session: createSession<SessionInterface, StackState>({
 			transport: createCookieTransport({ signer: STACK_SIGNER }),
-			store: createMemorySessionStore(
+			store: createInMemorySessionStore(
 				options.capacity === undefined ? {} : { capacity: options.capacity },
 			),
 			create: (id) => {
@@ -3312,7 +3312,7 @@ export const READ_RETENTION_COUNT = 100_000
  * Read 2026-11-17 on Node v22.23.5 at `132ae21`, load average 1.7, through
  * `measureReadRetention` at 100,000 reads, 5 readings per arm: a bare `Map` that deletes and
  * re-sets one key read -0.002 to 0.011 B per read; the same `Map` holding an unadvanced
- * `keys()` iterator read 152.0 to 152.1 B; the `132ae21` `MemorySessionStore` on 4 held
+ * `keys()` iterator read 152.0 to 152.1 B; the `132ae21` `InMemorySessionStore` on 4 held
  * sessions read 96.0 B. The bound sits 8 B above zero, outside the noise spread and 12 times
  * below the smallest defect reading.
  */

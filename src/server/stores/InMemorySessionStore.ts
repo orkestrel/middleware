@@ -1,11 +1,11 @@
 import type {
-	MemorySessionStoreOptions,
+	InMemorySessionStoreOptions,
 	SessionEntry,
 	SessionInterface,
 	SessionStoreInterface,
 } from '../types.js'
 import { DEFAULT_SESSION_CAPACITY } from '../constants.js'
-import { MEMORY_SESSION_STORE_CONTRACT } from '../contracts.js'
+import { IN_MEMORY_SESSION_STORE_CONTRACT } from '../contracts.js'
 import { admitOptions, sessionExpired } from '../helpers.js'
 
 /**
@@ -37,11 +37,11 @@ import { admitOptions, sessionExpired } from '../helpers.js'
  *
  * @example
  * ```ts
- * const store = new MemorySessionStore({ ttl: 60_000, lifetime: 3_600_000 })
+ * const store = new InMemorySessionStore({ ttl: 60_000, lifetime: 3_600_000 })
  * await store.set(new Session('abc'), Date.now())
  * ```
  */
-export class MemorySessionStore<S extends SessionInterface> implements SessionStoreInterface<S> {
+export class InMemorySessionStore<S extends SessionInterface> implements SessionStoreInterface<S> {
 	readonly #entries = new Map<string, SessionEntry<S> & { readonly tick: number }>()
 	readonly #order = new Map<number, string>()
 	readonly #ttl: number | undefined
@@ -51,8 +51,8 @@ export class MemorySessionStore<S extends SessionInterface> implements SessionSt
 	#tick = 0
 	#floor = 0
 
-	constructor(options?: MemorySessionStoreOptions) {
-		admitOptions('MemorySessionStore', MEMORY_SESSION_STORE_CONTRACT, options)
+	constructor(options?: InMemorySessionStoreOptions) {
+		admitOptions('InMemorySessionStore', IN_MEMORY_SESSION_STORE_CONTRACT, options)
 		this.#ttl = options?.ttl
 		this.#lifetime = options?.lifetime
 		this.#capacity = options?.capacity ?? DEFAULT_SESSION_CAPACITY

@@ -98,7 +98,7 @@ export const CIDR_LENGTH = Object.freeze(/^(?:[89]|[12]\d|3[0-2])$/u)
 /** Holds `10_000`, the default maximum number of distinct rate-limit keys `createLimiter` tracks before LRU eviction. */
 export const DEFAULT_LIMITER_CAPACITY = 10_000
 
-/** Holds `10_000`, the default maximum number of distinct session ids `createMemorySessionStore` tracks before least-recently-used eviction. */
+/** Holds `10_000`, the default maximum number of distinct session ids `createInMemorySessionStore` tracks before least-recently-used eviction. */
 export const DEFAULT_SESSION_CAPACITY = 10_000
 
 /** Holds `'rate limit exceeded'`, the default 429 body message `createLimiter` sends when a key is over budget. */

@@ -1,9 +1,9 @@
-import { createMemoryAssetStore, MemoryAssetStore } from '@src/server'
+import { createInMemoryAssetStore, InMemoryAssetStore } from '@src/server'
 import { describe, expect, it } from 'vitest'
 
-describe('MemoryAssetStore', () => {
+describe('InMemoryAssetStore', () => {
 	it('stores replaces and deletes records under their own keys', async () => {
-		const store = createMemoryAssetStore()
+		const store = createInMemoryAssetStore()
 		const record = { key: 'a', identity: new Uint8Array([1]), brotli: undefined, etag: 'one' }
 		expect(await store.get('a')).toBeUndefined()
 		await store.set(record)
@@ -17,8 +17,8 @@ describe('MemoryAssetStore', () => {
 	})
 
 	it('keeps separate store instances independent', async () => {
-		const first = new MemoryAssetStore()
-		const second = new MemoryAssetStore()
+		const first = new InMemoryAssetStore()
+		const second = new InMemoryAssetStore()
 		await first.set({ key: 'a', identity: new Uint8Array([1]), brotli: undefined, etag: 'one' })
 		expect(await second.get('a')).toBeUndefined()
 	})

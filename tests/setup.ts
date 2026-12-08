@@ -26,7 +26,7 @@ import {
 	isHTTPError,
 	readBody,
 } from '@orkestrel/server'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { buildMatrixSubjects, createRecorder } from '@orkestrel/test'
 import {
 	createCORS,
@@ -34,8 +34,8 @@ import {
 	createDatabaseSessionStore,
 	createRestoredSession,
 	isSession,
-	MemoryLimiterStore,
-	MemorySessionStore,
+	InMemoryLimiterStore,
+	InMemorySessionStore,
 	Session,
 	sessionColumns,
 	signCSRFToken,
@@ -405,7 +405,7 @@ export interface SessionStoreFixtureInterface {
  */
 export function buildStore(options?: SessionLimits): SessionStoreFixtureInterface {
 	const database = createDatabase({
-		driver: createMemoryDriver(),
+		driver: createInMemoryDriver(),
 		tables: { sessions: sessionColumns },
 	})
 	const table = database.table('sessions')
@@ -654,7 +654,7 @@ export function createRecordingSigner(signer: SignerInterface): RecordingSignerI
 }
 
 /**
- * Bounds the growth ratio t(4n)/t(n) of a `MemorySessionStore` insert at capacity, where an
+ * Bounds the growth ratio t(4n)/t(n) of a `InMemorySessionStore` insert at capacity, where an
  * insert evicts one entry. Read on 2026-11-16 at n = 2,000, 30 solo readings per arm: the base
  * store that scans every entry at capacity (`c00f055`, load average 1.6 to 2.4) read 3.52 to
  * 4.16 beside identical sides (n against n) at 0.95 to 1.09; the store that evicts through one
@@ -669,7 +669,7 @@ export const SESSION_GROWTH_BOUND = 2
 export const SESSION_GROWTH_SIZE = 2_000
 
 /**
- * Builds a `MemorySessionStore` of capacity `size` that holds `size` sessions, so its next insert
+ * Builds a `InMemorySessionStore` of capacity `size` that holds `size` sessions, so its next insert
  * of an unseen id evicts.
  *
  * @param size - The capacity and the number of sessions held
@@ -681,8 +681,8 @@ export const SESSION_GROWTH_SIZE = 2_000
  * await store.get('full-0', 0) // the oldest session, still held
  * ```
  */
-export async function fillSessionStore(size: number): Promise<MemorySessionStore<Session>> {
-	const store = new MemorySessionStore<Session>({ capacity: size })
+export async function fillSessionStore(size: number): Promise<InMemorySessionStore<Session>> {
+	const store = new InMemorySessionStore<Session>({ capacity: size })
 	await Promise.all(
 		Array.from({ length: size }, (_, index) => store.set(new Session(`full-${index}`), 0)),
 	)
@@ -722,7 +722,7 @@ export function timeSessionInserts(
 export const LIMITER_LIMITS = { max: 1, window: 1_000_000_000 }
 
 /**
- * Bounds the growth ratio t(4n)/t(n) of a `MemoryLimiterStore` consume at capacity. Read on
+ * Bounds the growth ratio t(4n)/t(n) of a `InMemoryLimiterStore` consume at capacity. Read on
  * 2026-11-17 at n = 2,000 on `132ae21`, load average 1.7 to 2.2, 12 solo readings with one held
  * key consumed before each insert: 1.04 to 1.70 beside identical sides (n against n) at 0.80 to
  * 1.40. 3 sits above that maximum and below the near-4 reading of a linear eviction.
@@ -733,7 +733,7 @@ export const LIMITER_GROWTH_BOUND = 3
 export const LIMITER_GROWTH_SIZE = 2_000
 
 /**
- * Builds a `MemoryLimiterStore` of capacity `size` that holds `size` keys, so its next consume of
+ * Builds a `InMemoryLimiterStore` of capacity `size` that holds `size` keys, so its next consume of
  * an unseen key evicts.
  *
  * @param size - The capacity and the number of keys held
@@ -745,8 +745,8 @@ export const LIMITER_GROWTH_SIZE = 2_000
  * await store.consume('full-0', 0, LIMITER_LIMITS) // the oldest key, still held
  * ```
  */
-export async function fillLimiterStore(size: number): Promise<MemoryLimiterStore> {
-	const store = new MemoryLimiterStore({ capacity: size })
+export async function fillLimiterStore(size: number): Promise<InMemoryLimiterStore> {
+	const store = new InMemoryLimiterStore({ capacity: size })
 	await Promise.all(
 		Array.from({ length: size }, (_, index) => store.consume(`full-${index}`, 0, LIMITER_LIMITS)),
 	)
@@ -838,7 +838,7 @@ export async function measureStoreGrowth<T>(
 }
 
 /**
- * Measures how a `MemorySessionStore` insert at capacity grows from `small` sessions to `large`.
+ * Measures how a `InMemorySessionStore` insert at capacity grows from `small` sessions to `large`.
  *
  * @param small - The size of the reference store
  * @param large - The size of the measured store
@@ -865,7 +865,7 @@ export function measureSessionGrowth(
 }
 
 /**
- * Measures how a `MemoryLimiterStore` consume at capacity grows from `small` keys to `large`.
+ * Measures how a `InMemoryLimiterStore` consume at capacity grows from `small` keys to `large`.
  *
  * @param small - The size of the reference store
  * @param large - The size of the measured store

@@ -3,21 +3,21 @@ import {
 	createCookieTransport,
 	createDatabaseSessionStore,
 	createHeaderTransport,
-	createMemorySessionStore,
+	createInMemorySessionStore,
 	createRestoredSession,
 	createUploadedFile,
 	isSession,
 	sessionColumns,
 } from '@src/server'
 import { ContractError } from '@orkestrel/contract'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { describe, expect, it } from 'vitest'
 import { buildSession, TEST_SIGNER } from '../../setup.js'
 
 // ============================================================================
 //  @orkestrel/middleware — factories.ts unit tests. Round-trips against real
 //  Request/Response objects; the store portion mirrors
-//  MemorySessionStore.test.ts shallowly, confirming the factory wires it up.
+//  InMemorySessionStore.test.ts shallowly, confirming the factory wires it up.
 // ============================================================================
 
 describe('createCookieTransport', () => {
@@ -125,44 +125,44 @@ describe('createHeaderTransport', () => {
 	})
 })
 
-describe('createMemorySessionStore', () => {
+describe('createInMemorySessionStore', () => {
 	it('returns a working store round-tripping a set session', async () => {
-		const store = createMemorySessionStore<Session>()
+		const store = createInMemorySessionStore<Session>()
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 0))?.id).toBe('a')
 	})
 
 	it('resolves undefined for an id that was never set', async () => {
-		const store = createMemorySessionStore<Session>()
+		const store = createInMemorySessionStore<Session>()
 		expect(await store.get('missing', 0)).toBeUndefined()
 	})
 
 	it('evicts at the idle (ttl) boundary', async () => {
-		const store = createMemorySessionStore<Session>({ ttl: 1_000 })
+		const store = createInMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect(await store.get('a', 1_000)).toBeUndefined()
 	})
 
 	it('resolves the session right up to the idle boundary (exclusive)', async () => {
-		const store = createMemorySessionStore<Session>({ ttl: 1_000 })
+		const store = createInMemorySessionStore<Session>({ ttl: 1_000 })
 		await store.set(buildSession('a'), 0)
 		expect((await store.get('a', 999))?.id).toBe('a')
 	})
 
 	it('treats delete on an absent id as a total no-op', async () => {
-		const store = createMemorySessionStore<Session>()
+		const store = createInMemorySessionStore<Session>()
 		await expect(store.delete('missing')).resolves.toBeUndefined()
 	})
 
 	it('throws a ContractError when ttl is malformed', () => {
-		expect(() => createMemorySessionStore({ ttl: Number.NaN })).toThrow(ContractError)
+		expect(() => createInMemorySessionStore({ ttl: Number.NaN })).toThrow(ContractError)
 	})
 })
 
 describe('createDatabaseSessionStore', () => {
 	it('throws a ContractError when ttl or lifetime is malformed', () => {
 		const db = createDatabase({
-			driver: createMemoryDriver(),
+			driver: createInMemoryDriver(),
 			tables: { sessions: sessionColumns },
 		})
 		const table = db.table('sessions')

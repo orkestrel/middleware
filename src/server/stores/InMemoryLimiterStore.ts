@@ -3,11 +3,11 @@ import type {
 	LimiterLimits,
 	LimiterResult,
 	LimiterStoreInterface,
-	MemoryLimiterStoreOptions,
+	InMemoryLimiterStoreOptions,
 } from '../types.js'
 import { createBudget } from '@orkestrel/budget'
 import { DEFAULT_LIMITER_CAPACITY } from '../constants.js'
-import { MEMORY_LIMITER_STORE_CONTRACT } from '../contracts.js'
+import { IN_MEMORY_LIMITER_STORE_CONTRACT } from '../contracts.js'
 import { admitOptions } from '../helpers.js'
 
 /**
@@ -18,13 +18,13 @@ import { admitOptions } from '../helpers.js'
  *
  * @throws {ContractError} When the constructor refuses its options bag whole: an undeclared key, a `capacity` that is not an integer of at least 1, or an `evict` that is not a function
  */
-export class MemoryLimiterStore implements LimiterStoreInterface {
+export class InMemoryLimiterStore implements LimiterStoreInterface {
 	readonly #entries = new Map<string, LimiterEntry>()
 	readonly #capacity: number
 	readonly #evict: ((key: string) => void) | undefined
 
-	constructor(options?: MemoryLimiterStoreOptions) {
-		admitOptions('MemoryLimiterStore', MEMORY_LIMITER_STORE_CONTRACT, options)
+	constructor(options?: InMemoryLimiterStoreOptions) {
+		admitOptions('InMemoryLimiterStore', IN_MEMORY_LIMITER_STORE_CONTRACT, options)
 		this.#capacity = options?.capacity ?? DEFAULT_LIMITER_CAPACITY
 		this.#evict = options?.evict
 	}

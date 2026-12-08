@@ -258,7 +258,7 @@ export interface BearerOptions<TCredential = string> {
  *   (no re-entrant reads/writes); mutations during eviction are unsupported.
  */
 export interface LimiterOptions<TState = unknown> {
-	/** Supplies an atomic per-key budget store; defaults to MemoryLimiterStore. */
+	/** Supplies an atomic per-key budget store; defaults to InMemoryLimiterStore. */
 	readonly store?: LimiterStoreInterface
 	readonly max: number
 	readonly window: number
@@ -323,7 +323,7 @@ export interface LimiterStoreInterface {
 }
 
 /** Configures the in-memory limiter's capacity and eviction observation. The factory admits the bag whole, and a refusal is a `ContractError`. The bag must be a plain object; a class instance refuses. */
-export interface MemoryLimiterStoreOptions {
+export interface InMemoryLimiterStoreOptions {
 	readonly capacity?: number
 	readonly evict?: (key: string) => void
 }
@@ -515,7 +515,7 @@ export interface SessionRow extends SessionCursors {
 }
 
 /**
- * Represents one in-process session entry — the payload {@link MemorySessionStore} holds
+ * Represents one in-process session entry — the payload {@link InMemorySessionStore} holds
  * against an id, alongside the same cursors a persisted row carries.
  *
  * @typeParam S - The stored session entity type
@@ -596,7 +596,7 @@ export interface SessionTransportInterface {
  *   `createHeaderTransport(...)`, or a custom one); the implementation checks only
  *   `read`, `write`, and `clear`, accepts a class instance, and ignores every other member.
  * - `store` — the {@link SessionStoreInterface}; defaults to
- *   `createMemorySessionStore({ ttl, lifetime, capacity, evict })`; the implementation
+ *   `createInMemorySessionStore({ ttl, lifetime, capacity, evict })`; the implementation
  *   checks only `get`, `set`, and `delete`, accepts a class instance, and ignores every
  *   other member.
  * - `ttl` — the idle timeout in milliseconds.
@@ -662,7 +662,7 @@ export interface HeaderTransportOptions {
 }
 
 /**
- * Configures `createMemorySessionStore` — the default in-process {@link SessionStoreInterface}. The factory admits the bag whole, and a refusal is a `ContractError`. The bag must be a plain object; a class instance refuses.
+ * Configures `createInMemorySessionStore` — the default in-process {@link SessionStoreInterface}. The factory admits the bag whole, and a refusal is a `ContractError`. The bag must be a plain object; a class instance refuses.
  *
  * @remarks
  * - `ttl` — the idle timeout in milliseconds (lazy eviction on `get`).
@@ -678,7 +678,7 @@ export interface HeaderTransportOptions {
  *   sink only — it must never call back into the store (no re-entrant
  *   `get`/`set`); mutations during eviction are unsupported.
  */
-export interface MemorySessionStoreOptions extends SessionLimits {
+export interface InMemorySessionStoreOptions extends SessionLimits {
 	readonly capacity?: number
 	readonly evict?: (id: string) => void
 }
@@ -823,7 +823,7 @@ export interface AssetSourceInterface {
  *   and evicts nothing. A `source` that synthesizes a representation for an
  *   arbitrary key therefore grows that cache without limit under request
  *   pressure.
- * - `store` — the pluggable representation cache; defaults to MemoryAssetStore. The
+ * - `store` — the pluggable representation cache; defaults to InMemoryAssetStore. The
  *   implementation checks only `get`, `set`, and `delete`, accepts a class instance, and
  *   ignores every other member. Concurrent misses may read and hash the same source key independently.
  */

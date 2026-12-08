@@ -1,7 +1,7 @@
 import type { AssetRecord, AssetStoreInterface } from '../types.js'
 
 /** Stores asset representations by key for the lifetime of the store. */
-export class MemoryAssetStore implements AssetStoreInterface {
+export class InMemoryAssetStore implements AssetStoreInterface {
 	readonly #entries = new Map<string, AssetRecord>()
 
 	/** Reads a cached asset without changing its representations. */
