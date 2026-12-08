@@ -23,7 +23,7 @@ npm install @orkestrel/middleware @orkestrel/server @orkestrel/router
 
 ## Requirements
 
-- Node.js ^22.18.0 or >= 24.4.0
+- Node.js >= 22.18.0
 - `@orkestrel/server` as a peer dependency (the seam and substrate are
   imported, never bundled)
 - `@orkestrel/router` as a peer dependency (`only` and `except` match through
