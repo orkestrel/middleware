@@ -1,18 +1,30 @@
 import {
+	andOf,
+	arrayOf,
 	arrayShape,
 	booleanShape,
 	createContract,
 	functionShape,
+	groupOption,
+	instanceOf,
 	integerShape,
 	interfaceShape,
+	isNonEmptyString,
+	isNonNegativeInteger,
+	isNonNegativeNumber,
+	isSafeInteger,
+	isString,
 	literalShape,
 	numberShape,
 	objectShape,
+	optionalOption,
 	optionalShape,
 	recordShape,
+	requiredOption,
 	stringShape,
 	unionShape,
 } from '@orkestrel/contract'
+import { MULTIPART_MAX_BOUNDARY } from './constants.js'
 
 /**
  * Admits `BoundaryOptions` whole for `createBoundary`: a boolean `expose` and a function `report`.
@@ -340,3 +352,49 @@ export const UPLOADED_FILE_CONTRACT = createContract(
 		path: stringShape(),
 	}),
 )
+
+/**
+ * Declares the option fields `Upload` resolves its bag against: a required non-negative finite
+ * `limit` and an optional string array `allowed`.
+ *
+ * @remarks
+ * `resolveOptionFields` refuses a bag that is not a plain object, an undeclared key, and a field
+ * outside its stated shape, each as a `ContractError`.
+ */
+export const UPLOAD_OPTION_FIELDS = Object.freeze({
+	limit: requiredOption(isNonNegativeNumber, { limit: 'a non-negative finite number' }),
+	allowed: optionalOption(arrayOf(isString), { limit: 'an array of strings' }),
+})
+
+/**
+ * Declares the option fields `MultipartParser` resolves its bag against: a required `signal`,
+ * `boundary`, and `limits` group, and an optional string array `allowed` and string `directory`.
+ *
+ * @remarks
+ * `boundary` is a non-empty string of at most `MULTIPART_MAX_BOUNDARY` characters. Sizes and
+ * `total` are non-negative finite numbers, and counts are non-negative safe integers.
+ */
+export const MULTIPART_PARSER_OPTION_FIELDS = Object.freeze({
+	signal: requiredOption(instanceOf(AbortSignal), { limit: 'an AbortSignal' }),
+	boundary: requiredOption(
+		andOf(isNonEmptyString, (value: string) => value.length <= MULTIPART_MAX_BOUNDARY),
+		{ limit: `a non-empty string of at most ${MULTIPART_MAX_BOUNDARY} characters` },
+	),
+	limits: groupOption({
+		file: groupOption({
+			size: requiredOption(isNonNegativeNumber, { limit: 'a non-negative finite number' }),
+			count: requiredOption(andOf(isNonNegativeInteger, isSafeInteger), {
+				limit: 'a non-negative safe integer',
+			}),
+		}),
+		field: groupOption({
+			size: requiredOption(isNonNegativeNumber, { limit: 'a non-negative finite number' }),
+			count: requiredOption(andOf(isNonNegativeInteger, isSafeInteger), {
+				limit: 'a non-negative safe integer',
+			}),
+		}),
+		total: requiredOption(isNonNegativeNumber, { limit: 'a non-negative finite number' }),
+	}),
+	allowed: optionalOption(arrayOf(isString), { limit: 'an array of strings' }),
+	directory: optionalOption(isString, { limit: 'a string' }),
+})

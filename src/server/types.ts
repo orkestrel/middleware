@@ -996,6 +996,103 @@ export interface UploadedFile extends Omit<MultipartFile, 'status'> {
 }
 
 /**
+ * Configures one `Upload` — the already-resolved limits a single file part streams under.
+ *
+ * @remarks
+ * The path is the one primary input and stays a positional constructor argument, `new Upload(path, options)`.
+ * The constructor admits the bag whole, and a refusal is a `ContractError`. The bag must be a plain object; a class instance refuses.
+ * - `limit` — the maximum byte size of the file part; a write past it throws a `MultipartError` coded `'limit'`. It must be a non-negative finite number.
+ * - `allowed` — the MIME allow-list validated against the sniffed head bytes when the file stages; omission admits any type and an empty array admits none. It is an optional string array.
+ *
+ * `MultipartError` stays reserved for faults in the request or the stream and never reports a refused option bag.
+ *
+ * @throws {ContractError} When the bag is not a plain object, or `limit` or `allowed` breaks its stated shape
+ */
+export interface UploadOptions {
+	readonly limit: number
+	readonly allowed?: readonly string[]
+}
+
+/**
+ * Tracks one multipart file part's size and signature, and stages its bytes on disk only after the signature passes.
+ *
+ * @remarks
+ * Bytes written before the head reaches 16 bytes are held in memory; the write that reaches 16 bytes stages the file. `stage` is the
+ * explicit door for a part that ends before the head fills. `size` and `head` are read after the part's bytes were written.
+ */
+export interface UploadInterface {
+	/** Counts every byte written so far, held or staged. */
+	readonly size: number
+	/** Holds the first 16 bytes (fewer for a shorter part) once the file staged; empty before that. */
+	readonly head: Buffer
+	/**
+	 * Accepts the next chunk of the file part, staging the file once 16 bytes arrived.
+	 *
+	 * @param chunk - The bytes read from the multipart stream
+	 * @returns A promise settled after the chunk was held or written
+	 * @throws {MultipartError} Coded `'limit'` when `size` exceeds the configured limit, or `'rejected'` when staging refuses the sniffed type
+	 */
+	write(chunk: Buffer): Promise<void>
+	/**
+	 * Validates the head against the allow-list and opens the staged file, flushing every held byte; a second call is a no-op.
+	 *
+	 * @returns A promise settled after the file opened and the held bytes were written
+	 * @throws {MultipartError} Coded `'rejected'` when an allow-list is set and the sniffed type is missing from it
+	 */
+	stage(): Promise<void>
+	/**
+	 * Closes the staged file handle; a part that never staged has nothing to close.
+	 *
+	 * @returns A promise settled after the handle closed
+	 */
+	close(): Promise<void>
+}
+
+/**
+ * Configures one `MultipartParser` — the request facts and effective limits a single multipart body parses under.
+ *
+ * @remarks
+ * The body stream is the one primary input and stays a positional constructor argument, `new MultipartParser(stream, options)`.
+ * The constructor admits the bag whole, and a refusal is a `ContractError`. The bag must be a plain object; a class instance refuses.
+ * - `signal` — the request's abort signal; an abort mid-parse cancels the stream and throws a `MultipartError` coded `'malformed'`. It must be an `AbortSignal`.
+ * - `boundary` — the multipart boundary token read from the request's `Content-Type`, without its leading dashes. It must be a non-empty string of at most `MULTIPART_MAX_BOUNDARY` (70) characters.
+ * - `limits` — the effective {@link MultipartLimits}, every default already applied. It must be a valid `MultipartLimits`: sizes and total are non-negative finite numbers, and counts are non-negative integers.
+ * - `allowed` — the MIME allow-list validated against sniffed bytes; omission admits any type and an empty array admits none. It is an optional string array.
+ * - `directory` — the directory staged files are written under, one random name per file. It is an optional string; omission uses the shared process-owned staging directory, created lazily once through `mkdtemp` under `os.tmpdir()` with mode `0o700`.
+ *
+ * `MultipartError` stays reserved for faults in the request or the stream and never reports a refused option bag.
+ *
+ * @throws {ContractError} When the bag is not a plain object, or any field above breaks its stated shape
+ */
+export interface MultipartParserOptions {
+	readonly signal: AbortSignal
+	readonly boundary: string
+	readonly limits: MultipartLimits
+	readonly allowed?: readonly string[]
+	readonly directory?: string
+}
+
+/**
+ * Parses one multipart request body into its staged files and text fields.
+ *
+ * @remarks
+ * A parser serves one body: it holds the stream reader from construction, and `parse` runs once. A failed parse unlinks every file it staged
+ * before it throws, and a parse that returns leaves its staged files for the caller to move or remove.
+ */
+export interface MultipartParserInterface {
+	/**
+	 * Reads the body to its closing boundary, staging each file part and collecting each text field.
+	 *
+	 * `parse` runs once: a second call, or a concurrent repeat call, throws a `ContractError` coded `'structure'` and touches no staged file.
+	 *
+	 * @returns The parsed {@link MultipartBody}, its records and maps frozen
+	 * @throws {ContractError} Coded `'structure'` when `parse` was already called on this parser, without touching any staged file
+	 * @throws {MultipartError} Coded `'malformed'` for a framing fault or an abort, `'limit'` for a size or count cap, or `'rejected'` for a file type outside the allow-list
+	 */
+	parse(): Promise<MultipartBody>
+}
+
+/**
  * Describes one multipart part's parsed header block — `parsePartHeaders`'s return
  * shape.
  *

@@ -1,16 +1,17 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ContractError } from '@orkestrel/contract'
 import { createScratch } from '@orkestrel/test/server'
+import { Upload } from '@src/server'
 import { PNG_MAGIC } from '../../setupServer.js'
-import { Upload } from '../../../src/server/Upload.js'
 
 describe('Upload', () => {
 	it('writes successive chunks and retains only the first signature bytes', async () => {
 		const directory = createScratch({ prefix: 'upload-write-' })
 		try {
 			const path = join(directory.path, 'file')
-			const upload = new Upload(path, 32, undefined)
+			const upload = new Upload(path, { limit: 32 })
 			try {
 				await upload.write(Buffer.from('abcdefghij'))
 				expect(directory.names()).toEqual([])
@@ -30,7 +31,7 @@ describe('Upload', () => {
 		const directory = createScratch({ prefix: 'upload-short-' })
 		try {
 			const path = join(directory.path, 'file')
-			const upload = new Upload(path, 32, undefined)
+			const upload = new Upload(path, { limit: 32 })
 			try {
 				await upload.write(Buffer.from('lamp'))
 				expect(directory.names()).toEqual([])
@@ -49,7 +50,10 @@ describe('Upload', () => {
 	it('refuses a signature off the allowed list before it opens the staged file', async () => {
 		const directory = createScratch({ prefix: 'upload-screen-' })
 		try {
-			const upload = new Upload(join(directory.path, 'file'), 64, ['image/png'])
+			const upload = new Upload(join(directory.path, 'file'), {
+				limit: 64,
+				allowed: ['image/png'],
+			})
 			try {
 				await expect(
 					upload.write(Buffer.from('<html>lamp oil and wick</html>')),
@@ -68,7 +72,7 @@ describe('Upload', () => {
 		try {
 			const path = join(directory.path, 'file')
 			const bytes = Buffer.concat([Buffer.from(PNG_MAGIC), Buffer.from('lamp oil and wick')])
-			const upload = new Upload(path, 64, ['image/png'])
+			const upload = new Upload(path, { limit: 64, allowed: ['image/png'] })
 			try {
 				await upload.write(bytes)
 			} finally {
@@ -84,7 +88,7 @@ describe('Upload', () => {
 		const directory = createScratch({ prefix: 'upload-limit-' })
 		try {
 			const path = join(directory.path, 'file')
-			const upload = new Upload(path, 18, undefined)
+			const upload = new Upload(path, { limit: 18 })
 			try {
 				await upload.write(Buffer.from('abcdefghijklmnop'))
 				await expect(upload.write(Buffer.from('qrs'))).rejects.toMatchObject({ code: 'limit' })
@@ -97,5 +101,31 @@ describe('Upload', () => {
 		} finally {
 			directory.destroy()
 		}
+	})
+
+	describe('option bag', () => {
+		it.for([
+			['a non-plain object', new Map([['limit', 32]])],
+			['an undeclared key', { limit: 32, extra: true }],
+			['a missing limit', {}],
+			['a negative limit', { limit: -1 }],
+			['a NaN limit', { limit: Number.NaN }],
+			['an infinite limit', { limit: Number.POSITIVE_INFINITY }],
+			['a string limit', { limit: '32' }],
+			['a non-array allowed', { limit: 32, allowed: 'image/png' }],
+			['a non-string allowed member', { limit: 32, allowed: ['image/png', 7] }],
+		])('refuses %s with a ContractError', ([, bag]) => {
+			expect(() => Reflect.construct(Upload, ['file', bag])).toThrow(ContractError)
+		})
+
+		it('admits a zero limit and an empty allow-list', async () => {
+			const directory = createScratch({ prefix: 'upload-bag-' })
+			try {
+				const upload = new Upload(join(directory.path, 'file'), { limit: 0, allowed: [] })
+				await expect(upload.write(Buffer.from('a'))).rejects.toMatchObject({ code: 'limit' })
+			} finally {
+				directory.destroy()
+			}
+		})
 	})
 })

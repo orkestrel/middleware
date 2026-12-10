@@ -1,21 +1,54 @@
-import type { MultipartBody, MultipartErrorCode, MultipartFile, MultipartLimits } from './types.js'
+import type {
+	MultipartBody,
+	MultipartErrorCode,
+	MultipartFile,
+	MultipartLimits,
+	MultipartParserInterface,
+	MultipartParserOptions,
+} from './types.js'
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdtemp, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { settle } from '@orkestrel/contract'
+import { ContractError, pickDefined, resolveOptionFields, settle } from '@orkestrel/contract'
 import { isDangerousKey } from '@orkestrel/server'
 import {
 	DEFAULT_CONTENT_TYPE,
 	MULTIPART_MAX_HEADER_BLOCK,
 	MULTIPART_MAX_PREAMBLE,
 } from './constants.js'
+import { MULTIPART_PARSER_OPTION_FIELDS } from './contracts.js'
 import { MultipartError } from './errors.js'
 import { Upload } from './Upload.js'
 import { createUploadedFile } from './factories.js'
 import { detectMIME, parsePartHeaders } from './helpers.js'
 
-export class MultipartParser {
+/**
+ * Parses one multipart request body into its staged files and text fields.
+ *
+ * @remarks
+ * A parser serves one body: it holds the stream reader from construction, and `parse` runs once. A failed parse unlinks every file it staged
+ * before it throws, and a parse that returns leaves its staged files for the caller to move or remove.
+ *
+ * @throws {ContractError} When the constructor refuses its options bag whole: a bag that is not a plain object, an undeclared key, a `signal` that is not an `AbortSignal`, a `boundary` that is empty or longer than 70 characters, a `limits` outside its shape, an `allowed` that is not a string array, or a `directory` that is not a string
+ *
+ * @example
+ * ```ts
+ * import { MultipartParser } from '@orkestrel/middleware'
+ *
+ * declare const stream: ReadableStream<Uint8Array>
+ * declare const signal: AbortSignal
+ *
+ * const parser = new MultipartParser(stream, {
+ * 	signal,
+ * 	boundary: 'form-boundary',
+ * 	limits: { file: { size: 1_048_576, count: 4 }, field: { size: 4096, count: 32 }, total: 8_388_608 },
+ * 	allowed: ['image/png'],
+ * })
+ * const body = await parser.parse()
+ * ```
+ */
+export class MultipartParser implements MultipartParserInterface {
 	static #defaultDirectory: Promise<string> | undefined
 	readonly #reader: ReadableStreamDefaultReader<Uint8Array>
 	readonly #signal: AbortSignal
@@ -23,42 +56,40 @@ export class MultipartParser {
 	readonly #boundary: string
 	readonly #limits: MultipartLimits
 	readonly #allowed: readonly string[] | undefined
-	readonly #directory: string
+	readonly #directory: string | undefined
 	readonly #staged: string[] = []
 	readonly #files: Record<string, MultipartFile[]> = Object.create(null)
 	readonly #fields: Record<string, string> = Object.create(null)
 	#buffer: Buffer = Buffer.alloc(0)
+	#started = false
 	#ended = false
 	#fileCount = 0
 	#fieldCount = 0
 	#totalBytes = 0
 
-	constructor(
-		stream: ReadableStream<Uint8Array>,
-		signal: AbortSignal,
-		boundary: string,
-		limits: MultipartLimits,
-		allowed: readonly string[] | undefined,
-		directory: string,
-	) {
+	constructor(stream: ReadableStream<Uint8Array>, options: MultipartParserOptions) {
+		const resolved = resolveOptionFields(options, MULTIPART_PARSER_OPTION_FIELDS, {
+			door: 'MultipartParser',
+		})
 		this.#reader = stream.getReader()
-		this.#signal = signal
+		this.#signal = resolved.signal
 		this.#abort = this.#wakeReader.bind(this)
-		this.#boundary = boundary
-		this.#limits = limits
-		this.#allowed = allowed
-		this.#directory = directory
-	}
-
-	static directory(): Promise<string> {
-		if (MultipartParser.#defaultDirectory === undefined)
-			MultipartParser.#defaultDirectory = MultipartParser.#createDirectory()
-		return MultipartParser.#defaultDirectory
+		this.#boundary = resolved.boundary
+		this.#limits = resolved.limits
+		this.#allowed = resolved.allowed
+		this.#directory = resolved.directory
 	}
 
 	async parse(): Promise<MultipartBody> {
+		if (this.#started)
+			throw new ContractError('MultipartParser.parse: parser has already started', {
+				code: 'structure',
+				context: { path: [], shape: 'MultipartParser' },
+			})
+		this.#started = true
 		this.#signal.addEventListener('abort', this.#abort, { once: true })
 		try {
+			const directory = this.#directory ?? (await MultipartParser.#shared())
 			await this.#seekOpenMarker(Buffer.from(`--${this.#boundary}`))
 			const delimiter = Buffer.from(`\r\n--${this.#boundary}`)
 
@@ -81,7 +112,8 @@ export class MultipartParser {
 				const { name, filename, mime } = parsePartHeaders(headerBlock.toString('utf8'))
 				if (name === undefined) throw new MultipartError('malformed', 'multipart part missing name')
 
-				if (filename !== undefined) await this.#consumeFile(name, filename, mime, delimiter)
+				if (filename !== undefined)
+					await this.#consumeFile(name, filename, mime, delimiter, directory)
 				else await this.#consumeField(name, delimiter)
 			}
 		} catch (error) {
@@ -93,6 +125,7 @@ export class MultipartParser {
 			if (!this.#ended) await this.#reader.cancel().catch(() => {})
 		}
 
+		this.#staged.length = 0
 		const files: Record<string, readonly MultipartFile[]> = Object.create(null)
 		for (const [field, records] of Object.entries(this.#files))
 			files[field] = Object.freeze([...records])
@@ -129,11 +162,15 @@ export class MultipartParser {
 		filename: string,
 		mime: string | undefined,
 		delimiter: Buffer,
+		directory: string,
 	): Promise<void> {
 		if (filename !== '') this.#countFile()
-		const path = join(this.#directory, randomUUID())
+		const path = join(directory, randomUUID())
 		this.#staged.push(path)
-		const upload = new Upload(path, this.#limits.file.size, this.#allowed)
+		const upload = new Upload(path, {
+			limit: this.#limits.file.size,
+			...pickDefined({ allowed: this.#allowed }),
+		})
 		try {
 			await this.#scan(delimiter, 'unterminated multipart file part', (chunk) =>
 				upload.write(chunk),
@@ -236,6 +273,12 @@ export class MultipartParser {
 		await settle(() => unlink(path))
 		const index = this.#staged.indexOf(path)
 		if (index !== -1) this.#staged.splice(index, 1)
+	}
+
+	static #shared(): Promise<string> {
+		if (MultipartParser.#defaultDirectory === undefined)
+			MultipartParser.#defaultDirectory = MultipartParser.#createDirectory()
+		return MultipartParser.#defaultDirectory
 	}
 
 	static async #createDirectory(): Promise<string> {

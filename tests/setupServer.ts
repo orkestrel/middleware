@@ -44,12 +44,12 @@ import {
 	createUploadedFile,
 	except,
 	isSession,
+	MultipartParser,
 	only,
 	resolveMultipartLimits,
 	Session,
 } from '@src/server'
 import { ContractError, attempt, isRecord, isString } from '@orkestrel/contract'
-import { MultipartParser } from '../src/server/MultipartParser.js'
 import { MiddlewareValue, buildStore } from './setup.js'
 import { statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, request as sendHttpRequest } from 'node:http'
@@ -592,14 +592,12 @@ export function buildFieldDrip(size: number): () => Promise<MultipartBody> {
 	)
 	const limits = resolveMultipartLimits({ field: { size } })
 	return () =>
-		new MultipartParser(
-			buildChunkedStream(body, 1),
-			new AbortController().signal,
+		new MultipartParser(buildChunkedStream(body, 1), {
+			signal: new AbortController().signal,
 			boundary,
 			limits,
-			undefined,
-			tmpdir(),
-		).parse()
+			directory: tmpdir(),
+		}).parse()
 }
 
 /** Names one part of a real `multipart/form-data` body — either a text field or a file. */

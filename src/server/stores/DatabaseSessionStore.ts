@@ -72,6 +72,13 @@ export class DatabaseSessionStore<
 		this.#lifetime = options?.lifetime
 	}
 
+	/**
+	 * Reads a session by id, applying the idle and absolute expiry against `now`.
+	 *
+	 * @param id - The session id to read
+	 * @param now - The caller's clock reading the expiry is measured against
+	 * @returns The stored session, or `undefined` when it is absent or expired
+	 */
 	async get(id: string, now: number): Promise<S | undefined> {
 		const row = await this.#table.get(id)
 		if (row === undefined) return undefined
@@ -90,6 +97,13 @@ export class DatabaseSessionStore<
 		return session
 	}
 
+	/**
+	 * Persists a session under its own `id`, refreshing its idle window.
+	 *
+	 * @param session - The session to persist, keyed by its own `id`
+	 * @param now - The caller's clock reading stamped as the session's `seen`
+	 * @returns A promise that resolves after the session is stored
+	 */
 	async set(session: S, now: number): Promise<void> {
 		const id = session.id
 		const existing = await this.#table.get(id)
@@ -97,6 +111,12 @@ export class DatabaseSessionStore<
 		await this.#table.set({ id, session: snapshotSession(session), seen: now, created })
 	}
 
+	/**
+	 * Removes a session by id — a no-op on an absent id, never throws.
+	 *
+	 * @param id - The session id to remove
+	 * @returns A promise that resolves after the id is absent from the store
+	 */
 	async delete(id: string): Promise<void> {
 		await this.#table.remove(id)
 	}

@@ -28,7 +28,7 @@ const MODULES = Object.freeze({
  * intentional rather than forgotten — and the assertion that follows it fails when a name
  * here stops being stranded, so the list cannot rot.
  */
-const INTERNAL: readonly string[] = Object.freeze(['class MultipartParser', 'class Upload'])
+const INTERNAL: readonly string[] = Object.freeze([])
 
 await new GuideCommand({
 	root: new URL('../', import.meta.url),
@@ -175,6 +175,10 @@ await new GuideCommand({
 		// output is.
 		it('keeps every compared summary and example equal to its source', () => {
 			expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
+		})
+
+		it('declares every public interface and method table accurately', () => {
+			expect(report.declarations.filter((finding) => finding.spec === entry.spec)).toEqual([])
 		})
 
 		it('documents an example for every Surface function', () => {

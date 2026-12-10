@@ -1,4 +1,5 @@
 import type { MultipartBody, MultipartOptions } from './types.js'
+import { pickDefined } from '@orkestrel/contract'
 import { MULTIPART_MAX_BOUNDARY } from './constants.js'
 import { MultipartError } from './errors.js'
 import { extractMultipartBoundary, resolveMultipartLimits } from './helpers.js'
@@ -60,14 +61,10 @@ export async function parseMultipartRequest(
 	if (request.body === null) throw new MultipartError('malformed', 'multipart request has no body')
 
 	const limits = resolveMultipartLimits(options.limits)
-	const allowed = options.allowed
-	const directory = options.directory ?? (await MultipartParser.directory())
-	return new MultipartParser(
-		request.body,
-		request.signal,
+	return new MultipartParser(request.body, {
+		signal: request.signal,
 		boundary,
 		limits,
-		allowed,
-		directory,
-	).parse()
+		...pickDefined({ allowed: options.allowed, directory: options.directory }),
+	}).parse()
 }
