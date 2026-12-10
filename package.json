@@ -1,7 +1,7 @@
 {
 	"name": "@orkestrel/middleware",
-	"version": "0.0.42",
-	"description": "Batteries for the @orkestrel/server middleware seam — boundary, telemetry, compression, security, CORS, rate limiting, sessions, CSRF, static files, and multipart uploads as typed factories. Part of the @orkestrel line.",
+	"version": "0.0.43",
+	"description": "Batteries for the @orkestrel/server middleware seam â€” boundary, telemetry, compression, security, CORS, rate limiting, sessions, CSRF, static files, and multipart uploads as typed factories. Part of the @orkestrel line.",
 	"keywords": [
 		"compression",
 		"cors",
