@@ -17,6 +17,7 @@ import http from 'node:http'
 import { brotliCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
+import { isTimeoutError } from '@orkestrel/timeout'
 import { createLoopback, createScratch } from '@orkestrel/test/server'
 import {
 	CSRF_LABEL,
@@ -2335,8 +2336,8 @@ describe('createDeadline', () => {
 		})
 		expect(response.status).toBe(503)
 		expect(reasons).toHaveLength(1)
-		expect(reasons[0]).toBeInstanceOf(DOMException)
-		expect(reasons[0]).toMatchObject({ name: 'AbortError' })
+		expect(isTimeoutError(reasons[0])).toBe(true)
+		expect(reasons[0]).toMatchObject({ name: 'TimeoutError' })
 	})
 
 	it('never aborts the context for a fast handler', async () => {
@@ -2445,8 +2446,8 @@ describe('the exchange seam through a real Server', () => {
 		)
 		const signal = fixture.requests[0]?.signal
 		expect(signal?.aborted).toBe(true)
-		expect(signal?.reason).toBeInstanceOf(DOMException)
-		expect(signal?.reason).toMatchObject({ name: 'AbortError' })
+		expect(isTimeoutError(signal?.reason)).toBe(true)
+		expect(signal?.reason).toMatchObject({ name: 'TimeoutError' })
 	})
 
 	it('resolves the client ip from the socket peer via `createForwarded` under empty state', async () => {
@@ -4032,6 +4033,8 @@ describe('createCSRF', () => {
 		const csrf = createCSRF<CSRFState & SessionState>({ signer: TEST_SIGNER })
 		const { token, cookie } = await issueToken([csrf])
 		const [random = '', signature = ''] = token.split('.')
+		// The substitute must differ from the first character, or the token passes unchanged.
+		const substitute = random.startsWith('x') ? 'y' : 'x'
 		const foreign = await issueToken([createCSRF({ signer: createSigner('other-secret') })], {
 			cookie,
 		})
@@ -4045,7 +4048,7 @@ describe('createCSRF', () => {
 			`${random.slice(1)}a.${signature}`,
 			`${random}x.${signature}`,
 			`${random}.${signature.slice(1)}A`,
-			`x${random.slice(1)}.${signature}`,
+			`${substitute}${random.slice(1)}.${signature}`,
 			foreign.token,
 			`${random}.${'A'.repeat(8_192)}`,
 		]
