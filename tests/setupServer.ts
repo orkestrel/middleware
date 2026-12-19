@@ -1,6 +1,6 @@
 import type { FileHandle } from 'node:fs/promises'
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http'
-import type { Matrix } from '@orkestrel/test'
+import type { Matrix, TLACase } from '@orkestrel/test'
 import type { CookieJarInterface, ScratchInterface } from '@orkestrel/test/server'
 import type {
 	AssetRepresentation,
@@ -63,7 +63,13 @@ import { runInNewContext } from 'node:vm'
 import { createCookieJar, createLoopback, createScratch, readMatrix } from '@orkestrel/test/server'
 import { createDispatcher } from '@orkestrel/router'
 import { createServer, createSigner, HTTPError } from '@orkestrel/server'
-import { createRecorder, requireValue, waitForAbort, waitForDelay } from '@orkestrel/test'
+import {
+	createRecorder,
+	requireValue,
+	resolveRoot,
+	waitForAbort,
+	waitForDelay,
+} from '@orkestrel/test'
 
 // ── Server-only test harness ─────────────────────────────────────────────────
 //
@@ -3320,3 +3326,134 @@ export const READ_RETENTION_BOUND = 8
 export function readMiddlewareMatrix(scope: string): Matrix {
 	return readMatrix(fileURLToPath(new URL('./fixtures/matrices', import.meta.url)), scope)
 }
+
+/** Names the middleware workspace root path for TLA-ts citation checks. */
+export const WORKSPACE_ROOT: string = fileURLToPath(resolveRoot(import.meta))
+
+/** Points to the directory holding tracked TLA-ts concurrency specifications. */
+export const TLA_FIXTURES_DIRECTORY: URL = new URL('tests/fixtures/tla/', resolveRoot(import.meta))
+
+/** Lists the frozen TLA-ts concurrency models and negative controls for middleware. */
+export const TLA_CASES: readonly TLACase[] = Object.freeze([
+	Object.freeze({
+		name: 'deadlineRaceLifecycle',
+		subjects: Object.freeze(['src/server/middlewares.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noTimerArmedWhenSettled',
+			'lateDownstreamBodyCancelled',
+			'expiredWinnerAbortsContext',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noTimerArmedWhenSettled',
+				from: "\tstate.contextAborted = true\n\tstate.winner = 'expired'\n\tstate.phase = 'settled'\n\tstate.timerArmed = false",
+				to: "\tstate.contextAborted = true\n\tstate.winner = 'expired'\n\tstate.phase = 'settled'",
+			}),
+			Object.freeze({
+				target: 'lateDownstreamBodyCancelled',
+				from: "\tif (state.winner === 'expired') {\n\t\tstate.bodyCancelled = true\n\t}",
+				to: "\tif (state.winner === 'expired') {\n\t}",
+			}),
+			Object.freeze({
+				target: 'expiredWinnerAbortsContext',
+				from: "\tstate.contextAborted = true\n\tstate.winner = 'expired'",
+				to: "\tstate.winner = 'expired'",
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'databaseSessionTouchRace',
+		subjects: Object.freeze(['src/server/stores/DatabaseSessionStore.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noRevokedSessionReturned',
+			'noExpiredSessionReturned',
+			'expiredRowEvictedOnRead',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noRevokedSessionReturned',
+				from: "\tif (!state.touchSucceeded) {\n\t\tstate.getPhase = 'returnedNone'\n\t\treturn\n\t}\n\tstate.getPhase = 'returnedSession'",
+				to: "\tstate.getPhase = 'returnedSession'",
+			}),
+			Object.freeze({
+				target: 'noExpiredSessionReturned',
+				from: "\tif (state.expired) {\n\t\tstate.rowExists = false\n\t\tstate.getPhase = 'returnedNone'\n\t\treturn\n\t}\n\tstate.getPhase = 'read'",
+				to: "\tstate.getPhase = 'read'",
+			}),
+			Object.freeze({
+				target: 'expiredRowEvictedOnRead',
+				from: "\tif (state.expired) {\n\t\tstate.rowExists = false\n\t\tstate.getPhase = 'returnedNone'",
+				to: "\tif (state.expired) {\n\t\tstate.getPhase = 'returnedNone'",
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'boundedStoreEvictReentry',
+		subjects: Object.freeze([
+			'src/server/stores/InMemorySessionStore.ts',
+			'src/server/stores/InMemoryLimiterStore.ts',
+		]),
+		deadlock: false,
+		invariants: Object.freeze([
+			'sizeWithinCapacity',
+			'incomingPresentWhenDone',
+			'singleEntryPerKey',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'sizeWithinCapacity',
+				from: 'if (state.hasIncoming || state.size < 2) {',
+				to: 'if (state.hasIncoming || state.size <= 2) {',
+			}),
+			Object.freeze({
+				target: 'incomingPresentWhenDone',
+				from: "\tif (!state.hasIncoming) {\n\t\tstate.hasIncoming = true\n\t\tstate.size = state.size + 1\n\t\tstate.sameKeyEntries = state.sameKeyEntries + 1\n\t}\n\tstate.phase = 'done'",
+				to: "\tstate.phase = 'done'",
+			}),
+			Object.freeze({
+				target: 'singleEntryPerKey',
+				from: '\tif (!state.hasIncoming) {\n\t\tstate.hasIncoming = true\n\t\tstate.size = state.size + 1\n\t\tstate.sameKeyEntries = state.sameKeyEntries + 1\n\t}',
+				to: '\tstate.hasIncoming = true\n\tstate.size = state.size + 1\n\tstate.sameKeyEntries = state.sameKeyEntries + 1',
+			}),
+		]),
+	}),
+	Object.freeze({
+		name: 'multipartAbortStaging',
+		subjects: Object.freeze(['src/server/MultipartParser.ts', 'src/server/Upload.ts']),
+		deadlock: false,
+		invariants: Object.freeze([
+			'noResolveWhenAborted',
+			'noStagedFilesAfterReject',
+			'noHandleOpenWhenSettled',
+			'readerClosedWhenSettled',
+		]),
+		states: 512,
+		controls: Object.freeze([
+			Object.freeze({
+				target: 'noResolveWhenAborted',
+				from: "\tif (state.phase !== 'postLoop') return\n\tif (state.aborted) {\n\t\tstate.phase = 'cleaning'\n\t\treturn\n\t}\n\tstate.readerCancelled = true",
+				to: "\tif (state.phase !== 'postLoop') return\n\tstate.readerCancelled = true",
+			}),
+			Object.freeze({
+				target: 'noStagedFilesAfterReject',
+				from: '\tstate.handleOpen = false\n\tstate.stagedFiles = 0\n\tstate.readerCancelled = true',
+				to: '\tstate.handleOpen = false\n\tstate.readerCancelled = true',
+			}),
+			Object.freeze({
+				target: 'noHandleOpenWhenSettled',
+				from: "\tif (state.phase !== 'cleaning') return\n\tstate.handleOpen = false\n\tstate.stagedFiles = 0",
+				to: "\tif (state.phase !== 'cleaning') return\n\tstate.stagedFiles = 0",
+			}),
+			Object.freeze({
+				target: 'readerClosedWhenSettled',
+				from: "\tstate.readerCancelled = true\n\tstate.phase = 'resolved'",
+				to: "\tstate.phase = 'resolved'",
+			}),
+		]),
+	}),
+])

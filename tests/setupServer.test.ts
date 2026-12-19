@@ -87,6 +87,9 @@ import {
 	listScriptValues,
 	refuseSession,
 	STACK_BOUNDARY,
+	TLA_CASES,
+	TLA_FIXTURES_DIRECTORY,
+	WORKSPACE_ROOT,
 } from './setupServer.js'
 import type { ExchangeFixtureInterface, StackReply } from './setupServer.js'
 import type { SessionState } from '@src/server'
@@ -756,5 +759,15 @@ describe('the composed-stack fixtures', () => {
 			await single.stop()
 			await stacks.stop()
 		}
+	})
+})
+
+describe('TLA_CASES', () => {
+	it('exposes the middleware root, fixtures directory, and frozen TLA-ts case list', () => {
+		expect(existsSync(WORKSPACE_ROOT)).toBe(true)
+		expect(existsSync(TLA_FIXTURES_DIRECTORY)).toBe(true)
+		expect(Object.isFrozen(TLA_CASES)).toBe(true)
+		expect(TLA_CASES).toHaveLength(4)
+		expect(TLA_CASES.every((entry) => entry.controls.length > 0)).toBe(true)
 	})
 })
