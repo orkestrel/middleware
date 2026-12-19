@@ -94,6 +94,7 @@ export class MultipartParser implements MultipartParserInterface {
 			const delimiter = Buffer.from(`\r\n--${this.#boundary}`)
 
 			for (;;) {
+				this.#checkAbort()
 				while (this.#buffer.length < 2)
 					if (!(await this.#pull()))
 						throw new MultipartError('malformed', 'unterminated multipart boundary')
@@ -116,6 +117,7 @@ export class MultipartParser implements MultipartParserInterface {
 					await this.#consumeFile(name, filename, mime, delimiter, directory)
 				else await this.#consumeField(name, delimiter)
 			}
+			this.#checkAbort()
 		} catch (error) {
 			await this.#cleanup()
 			await this.#reader.cancel().catch(() => {})
@@ -180,6 +182,7 @@ export class MultipartParser implements MultipartParserInterface {
 				return
 			}
 			if (filename === '') this.#countFile()
+			this.#checkAbort()
 			await upload.stage()
 		} finally {
 			await upload.close()
@@ -295,10 +298,10 @@ export class MultipartParser implements MultipartParserInterface {
 	}
 
 	async #pull(): Promise<boolean> {
-		if (this.#signal.aborted) throw new MultipartError('malformed', 'request aborted mid-upload')
+		this.#checkAbort()
 		if (this.#ended) return false
 		const { done, value } = await this.#reader.read()
-		if (this.#signal.aborted) throw new MultipartError('malformed', 'request aborted mid-upload')
+		this.#checkAbort()
 		if (done) {
 			this.#ended = true
 			return false
@@ -309,6 +312,10 @@ export class MultipartParser implements MultipartParserInterface {
 		const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength)
 		this.#buffer = this.#buffer.length === 0 ? chunk : Buffer.concat([this.#buffer, chunk])
 		return true
+	}
+
+	#checkAbort(): void {
+		if (this.#signal.aborted) throw new MultipartError('malformed', 'request aborted mid-upload')
 	}
 
 	#wakeReader(): void {

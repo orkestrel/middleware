@@ -384,19 +384,19 @@ export function createDeadline<TState>(options: DeadlineOptions): MiddlewareHand
 	return async (_request, context, next) => {
 		const timeout = createTimeout({ ms })
 		timeout.start()
-		const downstream = next()
-		const expired = new Response(null, { status })
-		const deadline = new Promise<Response>((resolve) => {
-			timeout.signal.addEventListener(
-				'abort',
-				() => {
-					context.abort(timeout.signal.reason)
-					resolve(expired)
-				},
-				{ once: true },
-			)
-		})
 		try {
+			const downstream = next()
+			const expired = new Response(null, { status })
+			const deadline = new Promise<Response>((resolve) => {
+				timeout.signal.addEventListener(
+					'abort',
+					() => {
+						context.abort(timeout.signal.reason)
+						resolve(expired)
+					},
+					{ once: true },
+				)
+			})
 			const winner = await Promise.race([downstream, deadline])
 			downstream
 				.then((response) => {

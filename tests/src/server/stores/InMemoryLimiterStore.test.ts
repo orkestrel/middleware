@@ -80,4 +80,34 @@ describe('InMemoryLimiterStore', () => {
 		expect((await first(request, context, async () => new Response('ok'))).status).toBe(200)
 		expect((await second(request, context, async () => new Response('ok'))).status).toBe(429)
 	})
+
+	it('enforces capacity and preserves re-entrant consumption when evict consumes another or the same key', async () => {
+		const otherEvictions: string[] = []
+		const otherStore: InMemoryLimiterStore = new InMemoryLimiterStore({
+			capacity: 2,
+			evict: (key) => {
+				otherEvictions.push(key)
+				if (key === 'a') void otherStore.consume('x', 0, { max: 1, window: 100 })
+			},
+		})
+		const single = { max: 1, window: 100 }
+		await otherStore.consume('a', 0, single)
+		await otherStore.consume('b', 0, single)
+		await otherStore.consume('c', 0, single)
+		expect(otherEvictions).toEqual(['a', 'b'])
+		expect((await otherStore.consume('x', 0, single)).admitted).toBe(false)
+		expect((await otherStore.consume('c', 0, single)).admitted).toBe(false)
+
+		const sameStore: InMemoryLimiterStore = new InMemoryLimiterStore({
+			capacity: 2,
+			evict: (key) => {
+				if (key === 'a') void sameStore.consume('c', 0, { max: 2, window: 100 })
+			},
+		})
+		const pair = { max: 2, window: 100 }
+		await sameStore.consume('a', 0, pair)
+		await sameStore.consume('b', 0, pair)
+		expect((await sameStore.consume('c', 0, pair)).admitted).toBe(true)
+		expect((await sameStore.consume('c', 0, pair)).admitted).toBe(false)
+	})
 })

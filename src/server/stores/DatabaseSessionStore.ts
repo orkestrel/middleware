@@ -93,7 +93,8 @@ export class DatabaseSessionStore<
 		}
 		const session = this.#restore(row.session)
 		if (session === undefined || !this.#guard(session)) return undefined
-		await this.#table.update(id, { seen: now })
+		const touched = await this.#table.update(id, { seen: now })
+		if (!touched) return undefined
 		return session
 	}
 

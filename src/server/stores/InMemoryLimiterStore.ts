@@ -31,18 +31,18 @@ export class InMemoryLimiterStore implements LimiterStoreInterface {
 
 	/** Atomically admits and consumes a request against its key's current window. */
 	async consume(key: string, now: number, limits: LimiterLimits): Promise<LimiterResult> {
-		const current = this.#entries.get(key)
-		if (current === undefined && this.#entries.size >= this.#capacity) {
+		while (!this.#entries.has(key) && this.#entries.size >= this.#capacity) {
 			const oldest = this.#entries.keys().next().value
-			if (oldest !== undefined) {
-				this.#entries.delete(oldest)
-				try {
-					this.#evict?.(oldest)
-				} catch {
-					// An observer cannot prevent admission.
-				}
+			if (oldest === undefined) break
+			this.#entries.delete(oldest)
+			try {
+				this.#evict?.(oldest)
+			} catch {
+				// An observer cannot prevent admission.
 			}
 		}
+		// An evict callback can consume this key during eviction, so read the entry after it.
+		const current = this.#entries.get(key)
 		const entry =
 			current === undefined || now >= current.expiry
 				? {

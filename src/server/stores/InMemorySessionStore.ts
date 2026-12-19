@@ -87,7 +87,7 @@ export class InMemorySessionStore<S extends SessionInterface> implements Session
 	 */
 	async set(session: S, now: number): Promise<void> {
 		const id = session.id
-		if (!this.#entries.has(id)) this.#reserve()
+		if (!this.#entries.has(id)) this.#reserve(id)
 		// An evict callback can write this id during `#reserve`, so read the entry after it.
 		const existing = this.#entries.get(id)
 		this.#place(id, session, now, existing?.created ?? now, existing?.tick)
@@ -135,13 +135,14 @@ export class InMemorySessionStore<S extends SessionInterface> implements Session
 
 	// Makes room for a brand-new id at capacity by evicting the least recently used id, the
 	// lowest live tick. The cursor crosses each tick once, so no eviction revisits an earlier one.
-	#reserve(): void {
-		if (this.#entries.size < this.#capacity) return
-		while (!this.#order.has(this.#floor)) this.#floor += 1
-		const oldest = this.#order.get(this.#floor)
-		if (oldest === undefined) return
-		this.#remove(oldest, this.#floor)
-		this.#notify(oldest)
+	#reserve(incoming: string): void {
+		while (!this.#entries.has(incoming) && this.#entries.size >= this.#capacity) {
+			while (!this.#order.has(this.#floor)) this.#floor += 1
+			const oldest = this.#order.get(this.#floor)
+			if (oldest === undefined) return
+			this.#remove(oldest, this.#floor)
+			this.#notify(oldest)
+		}
 	}
 
 	// Invokes the configured evict callback, throw-isolated.

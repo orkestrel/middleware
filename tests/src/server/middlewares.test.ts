@@ -2392,6 +2392,23 @@ describe('createDeadline', () => {
 			process.off('unhandledRejection', unhandled.handler)
 		}
 	})
+
+	it('clears the deadline timer when next throws synchronously', async () => {
+		const deadline = createDeadline<Record<string, never>>({ ms: 50 })
+		const context = createTestContext(buildTestRequest('/'), {})
+		const before = process
+			.getActiveResourcesInfo()
+			.filter((resource) => resource === 'Timeout').length
+		await expect(
+			deadline(buildTestRequest('/'), context, () => {
+				throw new Error('sync-boom')
+			}),
+		).rejects.toThrow('sync-boom')
+		const after = process
+			.getActiveResourcesInfo()
+			.filter((resource) => resource === 'Timeout').length
+		expect(after).toBe(before)
+	})
 })
 
 // ── The exchange seam through a real Server ───────────────────────────────

@@ -203,6 +203,56 @@ describe('MultipartParser abort mid-upload', () => {
 			directory.destroy()
 		}
 	})
+
+	it('rejects and unlinks staged files when abort arrives while remaining parts are buffered', async () => {
+		const directory = createScratch({ prefix: 'middleware-parser-' })
+		try {
+			const boundary = 'parser-buffered-abort'
+			const png = Buffer.concat([
+				Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+				Buffer.alloc(64, 1),
+			])
+			const payload = Buffer.concat([
+				Buffer.from(
+					`--${boundary}\r\nContent-Disposition: form-data; name="a"; filename="1.png"\r\nContent-Type: image/png\r\n\r\n`,
+				),
+				png,
+				Buffer.from(
+					`\r\n--${boundary}\r\nContent-Disposition: form-data; name="b"; filename="2.png"\r\nContent-Type: image/png\r\n\r\n`,
+				),
+				png,
+				Buffer.from(`\r\n--${boundary}--\r\n`),
+			])
+			const controller = new AbortController()
+			const pulled = new MiddlewareValue(false)
+			const stream = new ReadableStream<Uint8Array>({
+				pull(streamController) {
+					if (pulled.value) return
+					pulled.value = true
+					streamController.enqueue(payload)
+					streamController.close()
+				},
+			})
+			const parser = new MultipartParser(stream, {
+				signal: controller.signal,
+				boundary,
+				limits: resolveMultipartLimits(undefined),
+				directory: directory.path,
+			})
+			const parsing = parser.parse()
+			await Promise.resolve()
+			await Promise.resolve()
+			await Promise.resolve()
+			await Promise.resolve()
+			controller.abort()
+			await expect(parsing).rejects.toSatisfy(
+				(error: unknown) => isMultipartError(error) && error.code === 'malformed',
+			)
+			expect(directory.names()).toHaveLength(0)
+		} finally {
+			directory.destroy()
+		}
+	})
 })
 
 describe('MultipartParser staged-file cleanup', () => {

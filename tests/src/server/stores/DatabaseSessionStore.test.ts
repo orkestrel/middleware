@@ -188,6 +188,25 @@ describe('DatabaseSessionStore delete', () => {
 		const { store } = buildStore()
 		await expect(store.delete('missing')).resolves.toBeUndefined()
 	})
+
+	it('returns undefined when a concurrent delete removes the row before get touches seen', async () => {
+		const { table } = buildStore()
+		const removals: Array<Promise<boolean>> = []
+		const store = new DatabaseSessionStore(
+			table,
+			(value): value is Session => {
+				if (!isSession(value)) return false
+				removals.push(table.remove(value.id))
+				return true
+			},
+			createRestoredSession,
+		)
+		await store.set(new Session('a'), 0)
+		const restored = await store.get('a', 100)
+		await Promise.all(removals)
+		expect(restored).toBeUndefined()
+		expect(await table.get('a')).toBeUndefined()
+	})
 })
 
 describe('DatabaseSessionStore earlier column names', () => {

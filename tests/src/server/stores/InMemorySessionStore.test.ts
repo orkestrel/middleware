@@ -225,6 +225,24 @@ describe('InMemorySessionStore capacity', () => {
 		expect(evicted).toEqual(['a', 'b'])
 	})
 
+	it('keeps store size within capacity when an evict callback inserts a different session id', async () => {
+		const evicted: string[] = []
+		const store: InMemorySessionStore<Session> = new InMemorySessionStore<Session>({
+			capacity: 2,
+			evict: (id) => {
+				evicted.push(id)
+				if (id === 'a') void store.set(buildSession('x', 'reentrant'), 0)
+			},
+		})
+		await store.set(buildSession('a'), 0)
+		await store.set(buildSession('b'), 0)
+		await store.set(buildSession('c'), 0)
+		const entries = await Promise.all(['a', 'b', 'c', 'x'].map((id) => store.get(id, 0)))
+		const alive = entries.filter((entry) => entry !== undefined).map((entry) => entry.id)
+		expect(alive).toEqual(['c', 'x'])
+		expect(evicted).toEqual(['a', 'b'])
+	})
+
 	it('holds no heap per live read of a held session: bytes per read stay within the bound', async () => {
 		const store = new InMemorySessionStore<Session>({ capacity: 8 })
 		for (const index of [0, 1, 2, 3]) await store.set(buildSession(`held-${index}`), 0)
