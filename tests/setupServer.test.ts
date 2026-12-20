@@ -50,7 +50,6 @@ import {
 	RANGE_CELLS,
 	readArms,
 	readBodies,
-	readCollector,
 	readFlood,
 	readForwarded,
 	readMiddlewareMatrix,
@@ -63,7 +62,6 @@ import {
 	runAdmission,
 	SECOND_DEVICE_CANDIDATES,
 	sendStack,
-	settleHeap,
 	spreadBag,
 	STACK_ORDERS,
 	startExchange,
@@ -692,10 +690,7 @@ describe('the composed-stack fixtures', () => {
 		expect(buildTokenHeaders(undefined, { accept: 'text/html' })).toEqual({ accept: 'text/html' })
 	})
 
-	it('exposes the V8 collector, settles the heap, and parses test matrices', async () => {
-		const collect = readCollector()
-		expect(typeof collect).toBe('function')
-		await settleHeap(collect)
+	it('parses test matrices', () => {
 		expect(readMiddlewareMatrix('sessionControl').rows).toHaveLength(6)
 	})
 

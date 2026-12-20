@@ -88,7 +88,7 @@
 		"@orkestrel/router": "^0.0.31",
 		"@orkestrel/scaffold": "^0.0.173",
 		"@orkestrel/server": "^0.0.37",
-		"@orkestrel/test": "^0.0.63",
+		"@orkestrel/test": "^0.0.64",
 		"@types/node": "^24.19.5",
 		"oxfmt": "^0.83.0",
 		"oxlint": "1.96.0",

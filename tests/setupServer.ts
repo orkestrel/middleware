@@ -58,9 +58,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { setFlagsFromString } from 'node:v8'
-import { runInNewContext } from 'node:vm'
-import { createCookieJar, createLoopback, createScratch, readMatrix } from '@orkestrel/test/server'
+import {
+	createCookieJar,
+	createLoopback,
+	createScratch,
+	readCollector,
+	readMatrix,
+	settleHeap,
+} from '@orkestrel/test/server'
 import { createDispatcher } from '@orkestrel/router'
 import { createServer, createSigner, HTTPError } from '@orkestrel/server'
 import {
@@ -3235,42 +3240,6 @@ export function listVary(headers: Headers): readonly string[] {
  */
 export function listCORSHeaders(headers: Headers): readonly string[] {
 	return [...headers.keys()].filter((name) => name.startsWith('access-control-'))
-}
-
-/**
- * Returns the V8 collector, exposing it through `v8.setFlagsFromString` when the process started without it.
- *
- * @returns A function that runs a full collection
- *
- * @example
- * ```ts
- * const collect = readCollector()
- * collect()
- * ```
- */
-export function readCollector(): () => void {
-	setFlagsFromString('--expose-gc')
-	const collect: unknown = runInNewContext('gc')
-	if (typeof collect !== 'function') throw new Error('the V8 collector is not exposed')
-	return () => void collect()
-}
-
-/**
- * Runs full collections with real turns between them, so closes, finalizers, and weak references settle.
- *
- * @param collect - The V8 collector
- *
- * @example
- * ```ts
- * await settleHeap(readCollector())
- * ```
- */
-export async function settleHeap(collect: () => void): Promise<void> {
-	collect()
-	await waitForDelay(10)
-	collect()
-	await waitForDelay(10)
-	collect()
 }
 
 /**
