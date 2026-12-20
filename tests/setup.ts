@@ -782,26 +782,44 @@ export function timeLimiterInserts(
 	return elapsed
 }
 
+/** Holds the rounds one growth batch runs. */
+export const GROWTH_BATCH_ROUNDS = 5
+
+/** Lists the growth batches a measure can run, in order. */
+export const GROWTH_BATCHES: readonly number[] = [0, 1, 2]
+
+/** Reads the least large time over the least small time across every logged round. */
+function readGrowthRatio(
+	log: ReadonlyArray<{ readonly small: number; readonly large: number }>,
+): number {
+	return Math.min(...log.map((times) => times.large)) / Math.min(...log.map((times) => times.small))
+}
+
 /**
  * Measures how an insert at capacity grows from a store of `small` entries to one of `large`:
- * the batch time at `large` over the batch time at `small`, each the least of 5 batches, with the
- * batch sized so it takes 20 ms or more at `small`.
+ * the batch time at `large` over the batch time at `small`, each the least over every round run,
+ * with the batch sized so it takes 20 ms or more at `small`.
  *
  * @remarks
- * The batches interleave in 5 rounds, the small store first in the even rounds and the large
- * store first in the odd ones, so a burst of contention on the host reaches both sizes. Every
- * batch inserts ids no earlier batch used, so each insert evicts.
+ * The rounds run in batches of 5, 3 batches at most, and the measure stops at the first batch
+ * after which the ratio over every round so far is below `bound`. A scanning store reads above
+ * `bound` in every round, so more rounds never lower its least time under the bound; a
+ * constant-time store converges toward 1 as the rounds accumulate. The rounds interleave, the
+ * small store first in the even rounds and the large store first in the odd ones, so a burst of
+ * contention on the host reaches both sizes. Every round inserts ids no earlier round used, so
+ * each insert evicts.
  *
  * @param small - The size of the reference store
  * @param large - The size of the measured store
+ * @param bound - The ratio below which the measure stops adding batches
  * @param fill - Builds a full store of the asked size
  * @param time - Times inserting the ids into a store, in milliseconds
- * @returns t(large)/t(small): near 1 for a constant-time eviction, and near `large / small` for
- * one that scans the store
+ * @returns t(large)/t(small) over the rounds run: near 1 for a constant-time eviction, and near
+ * `large / small` for one that scans the store
  *
  * @example
  * ```ts
- * await measureStoreGrowth(64, 256, fillSessionStore, (store, ids) =>
+ * await measureStoreGrowth(64, 256, SESSION_GROWTH_BOUND, fillSessionStore, (store, ids) =>
  * 	timeSessionInserts(store, ids.map((id) => new Session(id))),
  * ) // near 1
  * ```
@@ -809,6 +827,7 @@ export function timeLimiterInserts(
 export async function measureStoreGrowth<T>(
 	small: number,
 	large: number,
+	bound: number,
 	fill: (size: number) => Promise<T>,
 	time: (store: T, ids: readonly string[]) => number,
 ): Promise<number> {
@@ -816,25 +835,29 @@ export async function measureStoreGrowth<T>(
 	const probe = Array.from({ length: 64 }, (_, index) => `probe-${index}`)
 	const warm = time(stores.small, probe)
 	const repeat = Math.max(64, Math.ceil((20 * probe.length) / Math.max(warm, 0.001)))
-	const rounds = Array.from({ length: 5 }, (_round, round) => {
-		const batch = {
-			small: Array.from({ length: repeat }, (_slot, index) => `s${round}-${index}`),
-			large: Array.from({ length: repeat }, (_slot, index) => `l${round}-${index}`),
+	const log: Array<{ readonly small: number; readonly large: number }> = []
+	for (const batch of GROWTH_BATCHES) {
+		for (let step = 0; step < GROWTH_BATCH_ROUNDS; step++) {
+			const round = batch * GROWTH_BATCH_ROUNDS + step
+			const ids = {
+				small: Array.from({ length: repeat }, (_slot, index) => `s${round}-${index}`),
+				large: Array.from({ length: repeat }, (_slot, index) => `l${round}-${index}`),
+			}
+			log.push(
+				round % 2 === 0
+					? {
+							small: time(stores.small, ids.small),
+							large: time(stores.large, ids.large),
+						}
+					: {
+							large: time(stores.large, ids.large),
+							small: time(stores.small, ids.small),
+						},
+			)
 		}
-		return round % 2 === 0
-			? {
-					small: time(stores.small, batch.small),
-					large: time(stores.large, batch.large),
-				}
-			: {
-					large: time(stores.large, batch.large),
-					small: time(stores.small, batch.small),
-				}
-	})
-	return (
-		Math.min(...rounds.map((times) => times.large)) /
-		Math.min(...rounds.map((times) => times.small))
-	)
+		if (readGrowthRatio(log) < bound) return readGrowthRatio(log)
+	}
+	return readGrowthRatio(log)
 }
 
 /**
@@ -855,7 +878,7 @@ export function measureSessionGrowth(
 	large: number,
 	refresh = false,
 ): Promise<number> {
-	return measureStoreGrowth(small, large, fillSessionStore, (store, ids) =>
+	return measureStoreGrowth(small, large, SESSION_GROWTH_BOUND, fillSessionStore, (store, ids) =>
 		timeSessionInserts(
 			store,
 			ids.map((id) => new Session(id)),
@@ -877,7 +900,7 @@ export function measureSessionGrowth(
  * ```
  */
 export function measureLimiterGrowth(small: number, large: number): Promise<number> {
-	return measureStoreGrowth(small, large, fillLimiterStore, (store, ids) =>
+	return measureStoreGrowth(small, large, LIMITER_GROWTH_BOUND, fillLimiterStore, (store, ids) =>
 		timeLimiterInserts(store, ids, 'full-0'),
 	)
 }

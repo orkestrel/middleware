@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createRecorder } from '@orkestrel/test'
 import type { SessionState } from '@src/server'
 import { InMemorySessionStore, Session, SessionControl } from '@src/server'
 import {
@@ -33,6 +34,8 @@ import {
 	ECHO_MARKER,
 	fillLimiterStore,
 	fillSessionStore,
+	GROWTH_BATCH_ROUNDS,
+	GROWTH_BATCHES,
 	isAuthorizedSession,
 	LIMITER_LIMITS,
 	measureLimiterGrowth,
@@ -43,6 +46,7 @@ import {
 	SESSION_CONTROL_EVENTS,
 	SESSION_CONTROL_STATES,
 	SESSION_CONTROL_SUBJECTS,
+	SESSION_GROWTH_BOUND,
 	timeLimiterInserts,
 	issueToken,
 	measureSessionGrowth,
@@ -479,6 +483,71 @@ describe('the eviction cost row', () => {
 		expect(Number.isFinite(growth)).toBe(true)
 		expect(growth).toBeGreaterThan(0)
 	})
+
+	it('reads a store that scans every entry per insert at or above the bound', async () => {
+		const ratio = await measureStoreGrowth(
+			256,
+			1024,
+			SESSION_GROWTH_BOUND,
+			(size) => Promise.resolve(Array.from({ length: size }, (_, index) => index)),
+			(store, ids) => {
+				const start = performance.now()
+				const found = ids.filter(() => store.includes(-1))
+				const elapsed = performance.now() - start
+				return found.length === 0 ? elapsed : Number.NaN
+			},
+		)
+		expect(ratio).toBeGreaterThanOrEqual(SESSION_GROWTH_BOUND)
+	})
+
+	it('stops after the first batch when the ratio is under the bound', async () => {
+		const calls = createRecorder<readonly [number]>()
+		const ratio = await measureStoreGrowth(
+			1,
+			4,
+			SESSION_GROWTH_BOUND,
+			(size) => Promise.resolve(size),
+			() => {
+				calls.handler(calls.count)
+				return 1
+			},
+		)
+		expect(ratio).toBe(1)
+		expect(calls.count).toBe(1 + 2 * GROWTH_BATCH_ROUNDS)
+	})
+
+	it('adds a batch when the first batch reads slow and stops once a later batch reads constant', async () => {
+		const calls = createRecorder<readonly [number]>()
+		const ratio = await measureStoreGrowth(
+			1,
+			4,
+			SESSION_GROWTH_BOUND,
+			(size) => Promise.resolve(size),
+			(store) => {
+				const batch = Math.floor((calls.count - 1) / (2 * GROWTH_BATCH_ROUNDS))
+				calls.handler(calls.count)
+				return store === 4 && batch === 0 ? 4 : 1
+			},
+		)
+		expect(ratio).toBeLessThan(SESSION_GROWTH_BOUND)
+		expect(calls.count).toBe(1 + 2 * GROWTH_BATCH_ROUNDS * 2)
+	})
+
+	it('runs every batch and reads at or above the bound when every batch reads slow', async () => {
+		const calls = createRecorder<readonly [number]>()
+		const ratio = await measureStoreGrowth(
+			1,
+			4,
+			SESSION_GROWTH_BOUND,
+			(size) => Promise.resolve(size),
+			(store) => {
+				calls.handler(calls.count)
+				return store === 4 ? 4 : 1
+			},
+		)
+		expect(ratio).toBeGreaterThanOrEqual(SESSION_GROWTH_BOUND)
+		expect(calls.count).toBe(1 + 2 * GROWTH_BATCH_ROUNDS * GROWTH_BATCHES.length)
+	})
 })
 
 describe('session and store helper coverage', () => {
@@ -525,11 +594,16 @@ describe('session and store helper coverage', () => {
 		await counted.delete('counted-1')
 		expect(await counted.get('counted-1', 100)).toBeUndefined()
 
-		const ratio = await measureStoreGrowth(32, 128, fillSessionStore, (store, ids) =>
-			timeSessionInserts(
-				store,
-				ids.map((id) => new Session(id)),
-			),
+		const ratio = await measureStoreGrowth(
+			32,
+			128,
+			SESSION_GROWTH_BOUND,
+			fillSessionStore,
+			(store, ids) =>
+				timeSessionInserts(
+					store,
+					ids.map((id) => new Session(id)),
+				),
 		)
 		expect(Number.isFinite(ratio)).toBe(true)
 		expect(ratio).toBeGreaterThan(0)
